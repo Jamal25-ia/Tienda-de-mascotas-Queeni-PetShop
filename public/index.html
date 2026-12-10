@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Web Dinámica con Node.js</title>
+</head>
+<body>
+  <h1>Contador dinámico</h1>
+  <p>Valor actual: <strong id="valor">0</strong></p>
+  <p>Última actualización del servidor: <span id="hora">-</span></p>
+  <button id="btn">Sumar 1</button>
+
+  <script>
+    const valorEl = document.getElementById('valor');
+    const horaEl = document.getElementById('hora');
+    const btnEl = document.getElementById('btn');
+
+    function render(data) {
+      valorEl.textContent = data.contador;
+      horaEl.textContent = data.horaServidor;
+    }
+
+    async function cargarEstado() {
+      const res = await fetch('/api/estado');
+      render(await res.json());
+    }
+
+    btnEl.addEventListener('click', async () => {
+      const res = await fetch('/api/incrementar', { method: 'POST' });
+      render(await res.json());
+    });
+
+    cargarEstado();
+  </script>
+</body>
+</html>
