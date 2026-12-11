@@ -36,14 +36,14 @@ async function main() {
     await crearUsuarioSiNoExiste({
       nombre: 'Jamal',
       correo: 'admin@petshop.com',
-      pass: 'Admin1234*',
+      pass: 'Admin123',
       rolAdmin: 1,
     });
 
     await crearUsuarioSiNoExiste({
       nombre: 'Cajero Mostrador',
       correo: 'cajero@petshop.com',
-      pass: 'Cajero1234*',
+      pass: 'Cajero123',
       rolAdmin: 0,
     });
 
