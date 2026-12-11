@@ -3,24 +3,294 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Caja - PetShop POS</title>
+  <title>Admin - Queeni PetShop</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
 </head>
 <body class="bg-light">
   <nav class="navbar navbar-dark bg-dark px-3">
-    <span class="navbar-brand mb-0 h1">🐾 PetShop — Caja</span>
+    <span class="navbar-brand mb-0 h1">🐾 Queeni PetShop — Admin Inventario</span>
     <form action="/logout" method="POST" class="m-0">
       <button type="submit" class="btn btn-outline-light btn-sm">Cerrar sesión</button>
     </form>
   </nav>
 
   <div class="container py-4">
-    <div class="card shadow-sm">
-      <div class="card-body">
-        <h5 class="card-title">Pantalla de Cajero</h5>
-        <p class="text-muted mb-0">Aquí irá el escaneo de productos y el cobro.</p>
+    <div id="alerta" class="alert d-none" role="alert"></div>
+
+    <div class="row g-4 mb-4">
+      <div class="col-md-6">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-header bg-white fw-bold">Nuevo Producto</div>
+          <div class="card-body">
+            <form id="formProducto">
+              <div class="mb-2">
+                <label class="form-label">Nombre</label>
+                <input type="text" class="form-control" id="nombre" required placeholder="Ej. Alimento Gato 1.5kg" />
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Precio</label>
+                <input type="number" step="0.01" min="0.01" class="form-control" id="precio" required placeholder="12.50" />
+              </div>
+              <button type="submit" class="btn btn-primary w-100">Crear Producto</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-header bg-white fw-bold">Agregar Lote</div>
+          <div class="card-body">
+            <form id="formLote">
+              <div class="mb-2">
+                <label class="form-label">Producto</label>
+                <select class="form-select" id="productoId" required>
+                  <option value="">Selecciona un producto...</option>
+                </select>
+              </div>
+              <div class="mb-2">
+                <label class="form-label">Cantidad inicial del lote</label>
+                <input type="number" min="1" class="form-control" id="cantidad" required placeholder="15" />
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Fecha de vencimiento</label>
+                <input type="date" class="form-control" id="fechaVencimiento" required />
+              </div>
+              <button type="submit" class="btn btn-success w-100">Guardar Lote</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-bold">Productos y Lotes</span>
+        <button class="btn btn-outline-secondary btn-sm" onclick="cargarInventario()">Refrescar</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Código</th>
+              <th>Producto</th>
+              <th>Precio</th>
+              <th>Stock Vigente</th>
+              <th>Vencidos</th>
+              <th>Próx. Vence</th>
+              <th class="text-end">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyInventario">
+            <tr><td colspan="7" class="text-center text-muted py-3">Cargando...</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
+
+  <script>
+    let inventarioCache = [];
+
+    function alerta(msg, tipo = 'success') {
+      const el = document.getElementById('alerta');
+      el.className = `alert alert-${tipo}`;
+      el.textContent = msg;
+      el.classList.remove('d-none');
+      setTimeout(() => el.classList.add('d-none'), 4000);
+    }
+
+    function badgeVencimiento(item) {
+      if (Number(item.stock_vigente) <= 0) {
+        return '<span class="badge bg-secondary">Sin stock vigente</span>';
+      }
+      if (!item.proximo_vencimiento) return '<span class="badge bg-success">OK</span>';
+      const hoy = new Date();
+      hoy.setHours(0, 0, 0, 0);
+      const vence = new Date(item.proximo_vencimiento);
+      const dias = Math.ceil((vence - hoy) / (1000 * 60 * 60 * 24));
+      if (dias <= 15) return `<span class="badge bg-warning text-dark">Vence en ${dias}d</span>`;
+      return '<span class="badge bg-success">Vigente</span>';
+    }
+
+    function renderLotesFila(producto) {
+      if (!producto.lotes || producto.lotes.length === 0) {
+        return '<div class="text-muted small py-2">Este producto no tiene lotes registrados.</div>';
+      }
+
+      const filas = producto.lotes
+        .map((l) => {
+          const fechaIso = String(l.FechaVencimiento).slice(0, 10);
+          const estadoBadge = l.vencido
+            ? '<span class="badge bg-danger">Vencido</span>'
+            : '<span class="badge bg-info text-dark">Vigente</span>';
+
+          return `
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 border-bottom">
+              <div class="d-flex align-items-center gap-2">
+                <span class="fw-semibold">Lote #${l.id}</span>
+                <span>Vence: <strong>${fechaIso}</strong></span>
+                ${estadoBadge}
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <label class="small text-muted mb-0">Stock:</label>
+                <input
+                  type="number"
+                  min="0"
+                  class="form-control form-control-sm"
+                  style="width: 90px;"
+                  id="stock-lote-${l.id}"
+                  value="${l.Cantidad}"
+                />
+                <button
+                  class="btn btn-sm btn-primary"
+                  onclick="guardarStockLote(${l.id})"
+                >Guardar stock</button>
+                <button
+                  class="btn btn-sm btn-outline-danger"
+                  onclick="borrarLote(${l.id})"
+                >Borrar lote</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      return `<div class="p-3 bg-white border rounded">${filas}</div>`;
+    }
+
+    async function cargarInventario() {
+      const res = await fetch('/api/inventario');
+      const data = await res.json();
+      inventarioCache = data;
+
+      const select = document.getElementById('productoId');
+      select.innerHTML = '<option value="">Selecciona un producto...</option>';
+      data.forEach((p) => {
+        const opt = document.createElement('option');
+    
+        opt.value = p.id;
+        opt.textContent = `#${p.id} - ${p.Nombre}`;
+        select.appendChild(opt);
+      });
+
+      const tbody = document.getElementById('tbodyInventario');
+      if (data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">Sin productos.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = data
+        .map((p) => {
+          const prox = p.proximo_vencimiento
+            ? String(p.proximo_vencimiento).slice(0, 10)
+            : '—';
+          const vencidos = Number(p.stock_vencido);
+
+          return `
+            <tr>
+              <td class="fw-semibold">#${p.id}</td>
+              <td>${p.Nombre}</td>
+              <td>$${Number(p.Precio_Individual).toFixed(2)}</td>
+              <td class="fw-bold text-primary">${p.stock_vigente}</td>
+              <td>${vencidos > 0 ? `<span class="badge bg-danger">${vencidos}</span>` : '0'}</td>
+              <td>${prox} ${badgeVencimiento(p)}</td>
+              <td class="text-end">
+                <button
+                  class="btn btn-sm btn-outline-dark me-1"
+                  type="button"
+                  data-bs-toggle="collapse"
+                  data-bs-target="#lotes-${p.id}"
+                >Lotes (${p.lotes.length})</button>
+                <button
+                  class="btn btn-sm btn-danger"
+                  type="button"
+                  onclick="borrarProducto(${p.id}, '${p.Nombre.replace(/'/g, "\\'")}')"
+                >Borrar</button>
+              </td>
+            </tr>
+            <tr class="collapse" id="lotes-${p.id}">
+              <td colspan="7" class="bg-light">
+                ${renderLotesFila(p)}
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    async function guardarStockLote(loteId) {
+      const input = document.getElementById(`stock-lote-${loteId}`);
+      const cantidad = Number(input.value);
+
+      const res = await fetch(`/api/lotes/${loteId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cantidad }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) return alerta(data.error || 'No se pudo actualizar el stock', 'danger');
+      alerta(`Stock del lote #${loteId} actualizado a ${cantidad}.`);
+      cargarInventario();
+    }
+
+    async function borrarLote(loteId) {
+      if (!confirm(`¿Borrar el lote #${loteId}?`)) return;
+      const res = await fetch(`/api/lotes/${loteId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) return alerta(data.error || 'No se pudo borrar el lote', 'danger');
+      alerta(`Lote #${loteId} eliminado.`);
+      cargarInventario();
+    }
+
+    async function borrarProducto(productoId, nombre) {
+      if (!confirm(`¿Borrar el producto "${nombre}" y sus lotes?`)) return;
+      const res = await fetch(`/api/productos/${productoId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) return alerta(data.error || 'No se pudo borrar el producto', 'danger');
+      alerta(`Producto "${nombre}" eliminado.`);
+      cargarInventario();
+    }
+
+    // En el submit de formProducto:
+    document.getElementById('formProducto').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const res = await fetch('/api/productos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+        nombre: document.getElementById('nombre').value,
+        precio: document.getElementById('precio').value,
+        }),
+    });
+    const data = await res.json();
+    if (!res.ok) return alerta(data.error || 'Error al crear producto', 'danger');
+    e.target.reset();
+    alerta(`Producto creado con código #${data.Codigo}.`);
+    cargarInventario();
+    });
+
+    document.getElementById('formLote').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/lotes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productoId: document.getElementById('productoId').value,
+          cantidad: document.getElementById('cantidad').value,
+          fechaVencimiento: document.getElementById('fechaVencimiento').value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alerta(data.error || 'Error al agregar lote', 'danger');
+      e.target.reset();
+      alerta('Lote agregado.');
+      cargarInventario();
+    });
+
+    cargarInventario();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

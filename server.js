@@ -82,10 +82,195 @@ app.post('/login', async (req, res) => {
 });
 
 // Ventanas según rol
+//----------------------------------------ADMIN--------------------------------
 app.get('/admin', exigirAdmin, (req, res) => {
   res.sendFile(path.join(__dirname, 'views', 'admin.html'));
 });
 
+// Listar productos con su resumen y todos sus lotes
+app.get('/api/inventario', exigirAdmin, async (req, res) => {
+  try {
+    const productosRes = await pool.query(`
+      SELECT
+        i.id,
+        i."Nombre",
+        i."Precio_Individual",
+        COALESCE(SUM(CASE WHEN l."FechaVencimiento" > CURRENT_DATE THEN l."Cantidad" ELSE 0 END), 0) AS stock_vigente,
+        COALESCE(SUM(CASE WHEN l."FechaVencimiento" <= CURRENT_DATE THEN l."Cantidad" ELSE 0 END), 0) AS stock_vencido,
+        MIN(CASE WHEN l."Cantidad" > 0 AND l."FechaVencimiento" > CURRENT_DATE THEN l."FechaVencimiento" END) AS proximo_vencimiento
+      FROM public."Inventario" i
+      LEFT JOIN public."Lote" l ON l."Producto" = i.id
+      GROUP BY i.id, i."Nombre", i."Precio_Individual"
+      ORDER BY i."Nombre" ASC
+    `);
+
+    const lotesRes = await pool.query(`
+      SELECT
+        id,
+        "Producto",
+        "Cantidad",
+        "FechaVencimiento",
+        ("FechaVencimiento" <= CURRENT_DATE) AS vencido
+      FROM public."Lote"
+      ORDER BY "FechaVencimiento" ASC, id ASC
+    `);
+
+    const lotesPorProducto = new Map();
+    for (const lote of lotesRes.rows) {
+      if (!lotesPorProducto.has(lote.Producto)) {
+        lotesPorProducto.set(lote.Producto, []);
+      }
+      lotesPorProducto.get(lote.Producto).push(lote);
+    }
+
+    const data = productosRes.rows.map((p) => ({
+      ...p,
+      lotes: lotesPorProducto.get(p.id) || [],
+    }));
+
+    res.json(data);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al obtener el inventario' });
+  }
+});
+
+// Crear producto (id autoincremental en PostgreSQL)
+app.post('/api/productos', exigirAdmin, async (req, res) => {
+  const { nombre, precio } = req.body;
+  const precioNum = Number(precio);
+
+  if (!nombre?.trim() || Number.isNaN(precioNum) || precioNum <= 0) {
+    return res.status(400).json({ error: 'Nombre y precio válido son obligatorios' });
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO public."Inventario" ("Nombre", "Precio_Individual")
+       VALUES ($1, $2)
+       RETURNING *`,
+      [nombre.trim(), precioNum]
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al crear producto' });
+  }
+});
+
+// Borrar producto y sus lotes
+app.delete('/api/productos/:id', exigirAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+    await client.query('DELETE FROM public."Lote" WHERE "Producto" = $1', [id]);
+    const del = await client.query(
+      'DELETE FROM public."Inventario" WHERE id = $1 RETURNING id',
+      [id]
+    );
+    await client.query('COMMIT');
+
+    if (del.rowCount === 0) {
+      return res.status(404).json({ error: 'Producto no encontrado' });
+    }
+
+    res.json({ ok: true });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if (err.code === '23503') {
+      return res.status(400).json({
+        error: 'No se puede borrar el producto porque ya aparece en facturas registradas',
+      });
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Error al borrar producto' });
+  } finally {
+    client.release();
+  }
+});
+
+// Agregar lote
+app.post('/api/lotes', exigirAdmin, async (req, res) => {
+  const { productoId, cantidad, fechaVencimiento } = req.body;
+  const cantNum = Number(cantidad);
+
+  if (!productoId || Number.isNaN(cantNum) || cantNum <= 0 || !fechaVencimiento) {
+    return res.status(400).json({ error: 'Completa producto, cantidad válida y fecha de vencimiento' });
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO public."Lote" ("Producto", "Cantidad", "FechaVencimiento")
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [Number(productoId), cantNum, fechaVencimiento]
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al registrar lote' });
+  }
+});
+
+// Cambiar número de stock (y opcionalmente fecha) de un lote
+app.patch('/api/lotes/:id', exigirAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  const cantidadNum = Number(req.body.cantidad);
+  const { fechaVencimiento } = req.body;
+
+  if (Number.isNaN(cantidadNum) || cantidadNum < 0) {
+    return res.status(400).json({ error: 'La cantidad debe ser 0 o mayor' });
+  }
+
+  try {
+    const result = fechaVencimiento
+      ? await pool.query(
+          `UPDATE public."Lote"
+           SET "Cantidad" = $1, "FechaVencimiento" = $2
+           WHERE id = $3
+           RETURNING *`,
+          [cantidadNum, fechaVencimiento, id]
+        )
+      : await pool.query(
+          `UPDATE public."Lote"
+           SET "Cantidad" = $1
+           WHERE id = $2
+           RETURNING *`,
+          [cantidadNum, id]
+        );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Lote no encontrado' });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al actualizar stock del lote' });
+  }
+});
+
+// Borrar un lote
+app.delete('/api/lotes/:id', exigirAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+
+  try {
+    const del = await pool.query('DELETE FROM public."Lote" WHERE id = $1 RETURNING id', [id]);
+    if (del.rowCount === 0) {
+      return res.status(404).json({ error: 'Lote no encontrado' });
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al borrar lote' });
+  }
+});
+
+//----------------------------------------CAJERo
 app.get('/caja', exigirLogin, (req, res) => {
   res.sendFile(path.join(__dirname, 'views', 'cajero.html'));
 });
