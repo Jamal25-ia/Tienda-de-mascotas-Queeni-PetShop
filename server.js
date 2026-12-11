@@ -229,30 +229,6 @@ app.delete('/api/productos/:id', exigirAdmin, async (req, res) => {
   }
 });
 
-// Agregar lote
-app.post('/api/lotes', exigirAdmin, async (req, res) => {
-  const { productoId, cantidad, fechaVencimiento } = req.body;
-  const cantNum = Number(cantidad);
-
-  if (!productoId || Number.isNaN(cantNum) || cantNum <= 0 || !fechaVencimiento) {
-    return res.status(400).json({ error: 'Completa producto, cantidad válida y fecha de vencimiento' });
-  }
-
-  try {
-    const result = await pool.query(
-      `INSERT INTO public."Lote" ("Producto", "Cantidad", "FechaVencimiento")
-       VALUES ($1, $2, $3)
-       RETURNING *`,
-      [Number(productoId), cantNum, fechaVencimiento]
-    );
-
-    res.status(201).json(result.rows[0]);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Error al registrar lote' });
-  }
-});
-
 // Cambiar número de stock (y opcionalmente fecha) de un lote
 app.patch('/api/lotes/:id', exigirAdmin, async (req, res) => {
   const id = Number(req.params.id);
