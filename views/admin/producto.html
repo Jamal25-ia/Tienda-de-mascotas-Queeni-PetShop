@@ -3,25 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin - Queeni PetShop</title>
+  <title>Productos e Inventario - Queeni PetShop</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="/css/estilos.css" />
 </head>
 <body class="bg-light">
   <div id="loaderOverlay" class="d-none">
     <svg class="pata-girando" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
-        <!-- Almohadilla principal -->
-        <path d="M32 34c-8.5 0-15 6.2-15 12.8 0 4.4 3.5 7.2 8 7.2 2.6 0 4.8-1 7-1s4.4 1 7 1c4.5 0 8-2.8 8-7.2C47 40.2 40.5 34 32 34z"/>
-        <!-- Deditos -->
-        <ellipse cx="16.5" cy="28.5" rx="4.5" ry="6.2" transform="rotate(-18 16.5 28.5)"/>
-        <ellipse cx="26" cy="20.5" rx="4.6" ry="6.6" transform="rotate(-6 26 20.5)"/>
-        <ellipse cx="38" cy="20.5" rx="4.6" ry="6.6" transform="rotate(6 38 20.5)"/>
-        <ellipse cx="47.5" cy="28.5" rx="4.5" ry="6.2" transform="rotate(18 47.5 28.5)"/>
+      <path d="M32 34c-8.5 0-15 6.2-15 12.8 0 4.4 3.5 7.2 8 7.2 2.6 0 4.8-1 7-1s4.4 1 7 1c4.5 0 8-2.8 8-7.2C47 40.2 40.5 34 32 34z"/>
+      <ellipse cx="16.5" cy="28.5" rx="4.5" ry="6.2" transform="rotate(-18 16.5 28.5)"/>
+      <ellipse cx="26" cy="20.5" rx="4.6" ry="6.6" transform="rotate(-6 26 20.5)"/>
+      <ellipse cx="38" cy="20.5" rx="4.6" ry="6.6" transform="rotate(6 38 20.5)"/>
+      <ellipse cx="47.5" cy="28.5" rx="4.5" ry="6.2" transform="rotate(18 47.5 28.5)"/>
     </svg>
     <span class="fw-semibold text-dark">Cargando...</span>
   </div>
+
   <nav class="navbar navbar-dark bg-dark px-3">
-    <span class="navbar-brand mb-0 h1">🐾 Queeni PetShop — Admin Inventario</span>
+    <div class="d-flex align-items-center gap-3">
+      <span class="navbar-brand mb-0 h1">🐾 Queeni PetShop</span>
+      <div class="btn-group btn-group-sm">
+        <a href="/admin/producto" class="btn btn-light fw-semibold">Producto</a>
+        <a href="/admin/gestion" class="btn btn-outline-light">Reportes y Clientes</a>
+      </div>
+    </div>
     <form action="/logout" method="POST" class="m-0">
       <button type="submit" class="btn btn-outline-light btn-sm">Cerrar sesión</button>
     </form>
@@ -69,10 +74,10 @@
                 <label class="form-label">Fecha de vencimiento</label>
                 <input type="date" class="form-control mb-2" id="fechaVencimiento" required />
                 <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="noVence" />
-                    <label class="form-check-label small" for="noVence">
+                  <input class="form-check-input" type="checkbox" id="noVence" />
+                  <label class="form-check-label small" for="noVence">
                     Este producto no tiene fecha de vencimiento
-                    </label>
+                  </label>
                 </div>
               </div>
               <button type="submit" class="btn btn-success w-100">Guardar Lote</button>
@@ -108,32 +113,50 @@
     </div>
   </div>
 
+  <!-- MODAL DE LOTES POR PRODUCTO -->
+  <div class="modal fade" id="modalLotes" tabindex="-1" aria-labelledby="modalLotesLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title fw-bold mb-0" id="modalLotesLabel">Lotes del producto</h5>
+            <small class="text-muted" id="modalLotesSubtitulo"></small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body" id="modalLotesBody"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     let peticionesActivas = 0;
+    let inventarioCache = [];
+    let modalLotesInstance = null;
+    let productoModalActualId = null;
 
     function mostrarLoader(mostrar) {
-    const overlay = document.getElementById('loaderOverlay');
-    if (mostrar) {
+      const overlay = document.getElementById('loaderOverlay');
+      if (mostrar) {
         peticionesActivas++;
         overlay.classList.remove('d-none');
-    } else {
+      } else {
         peticionesActivas = Math.max(0, peticionesActivas - 1);
-        if (peticionesActivas === 0) {
-        overlay.classList.add('d-none');
-        }
-    }
+        if (peticionesActivas === 0) overlay.classList.add('d-none');
+      }
     }
 
     async function fetchConPata(url, opciones = {}) {
-    mostrarLoader(true);
-    try {
+      mostrarLoader(true);
+      try {
         return await fetch(url, opciones);
-    } finally {
+      } finally {
         mostrarLoader(false);
+      }
     }
-    }
-
-    let inventarioCache = [];
 
     function alerta(msg, tipo = 'success') {
       const el = document.getElementById('alerta');
@@ -156,52 +179,64 @@
       return '<span class="badge bg-success">Vigente</span>';
     }
 
-    function renderLotesFila(producto) {
-        if (!producto.lotes || producto.lotes.length === 0) {
-            return '<div class="text-muted small py-2">Este producto no tiene lotes registrados.</div>';
-        }
+    function getModalLotes() {
+      if (!modalLotesInstance) {
+        modalLotesInstance = new bootstrap.Modal(document.getElementById('modalLotes'));
+      }
+      return modalLotesInstance;
+    }
 
-        const filas = producto.lotes
-            .map((l) => {
-            const fechaTexto = l.FechaVencimiento
-                ? String(l.FechaVencimiento).slice(0, 10)
-                : 'No vence';
-            const estadoBadge = l.vencido
-                ? '<span class="badge bg-danger">Vencido</span>'
-                : '<span class="badge bg-info text-dark">Vigente</span>';
+    function renderContenidoModalLotes(producto) {
+      document.getElementById('modalLotesSubtitulo').textContent =
+        `Código #${producto.id} · Precio: $${Number(producto.Precio_Individual).toFixed(2)} · Stock vigente: ${producto.stock_vigente}`;
 
-            return `
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 border-bottom">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="fw-semibold">Lote #${l.id}</span>
-                    <span>Vence: <strong>${fechaTexto}</strong></span>
-                    ${estadoBadge}
-                </div>
-                <div class="d-flex align-items-center gap-2">
-                    <label class="small text-muted mb-0">Stock:</label>
-                    <input
-                    type="number"
-                    min="0"
-                    class="form-control form-control-sm"
-                    style="width: 90px;"
-                    id="stock-lote-${l.id}"
-                    value="${l.Cantidad}"
-                    />
-                    <button
-                    class="btn btn-sm btn-primary"
-                    onclick="guardarStockLote(${l.id})"
-                    >Guardar stock</button>
-                    <button
-                    class="btn btn-sm btn-outline-danger"
-                    onclick="borrarLote(${l.id})"
-                    >Borrar lote</button>
-                </div>
-                </div>
-            `;
-            })
-            .join('');
+      if (!producto.lotes || producto.lotes.length === 0) {
+        return '<div class="text-muted py-3 text-center">Este producto no tiene lotes registrados.</div>';
+      }
 
-    return `<div class="p-3 bg-white border rounded">${filas}</div>`;
+      return producto.lotes
+        .map((l) => {
+          const fechaTexto = l.FechaVencimiento
+            ? String(l.FechaVencimiento).slice(0, 10)
+            : 'No vence';
+          const estadoBadge = l.vencido
+            ? '<span class="badge bg-danger">Vencido</span>'
+            : '<span class="badge bg-info text-dark">Vigente</span>';
+
+          return `
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 border-bottom">
+              <div class="d-flex align-items-center gap-2">
+                <span class="fw-semibold">Lote #${l.id}</span>
+                <span>Vence: <strong>${fechaTexto}</strong></span>
+                ${estadoBadge}
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <label class="small text-muted mb-0">Stock:</label>
+                <input
+                  type="number"
+                  min="0"
+                  class="form-control form-control-sm"
+                  style="width: 90px;"
+                  id="stock-lote-${l.id}"
+                  value="${l.Cantidad}"
+                />
+                <button class="btn btn-sm btn-primary" onclick="guardarStockLote(${l.id})">Guardar stock</button>
+                <button class="btn btn-sm btn-outline-danger" onclick="borrarLote(${l.id})">Borrar lote</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function abrirModalLotes(productoId) {
+      const producto = inventarioCache.find((p) => Number(p.id) === Number(productoId));
+      if (!producto) return;
+
+      productoModalActualId = Number(producto.id);
+      document.getElementById('modalLotesLabel').textContent = `Lotes — ${producto.Nombre}`;
+      document.getElementById('modalLotesBody').innerHTML = renderContenidoModalLotes(producto);
+      getModalLotes().show();
     }
 
     async function cargarInventario() {
@@ -213,7 +248,6 @@
       select.innerHTML = '<option value="">Selecciona un producto...</option>';
       data.forEach((p) => {
         const opt = document.createElement('option');
-    
         opt.value = p.id;
         opt.textContent = `#${p.id} - ${p.Nombre}`;
         select.appendChild(opt);
@@ -258,77 +292,8 @@
         .join('');
     }
 
-    let modalLotesInstance = null;
-    let productoModalActualId = null;
-
-    function getModalLotes() {
-      if (!modalLotesInstance) {
-        modalLotesInstance = new bootstrap.Modal(document.getElementById('modalLotes'));
-      }
-      return modalLotesInstance;
-    }
-
-    function renderContenidoModalLotes(producto) {
-      document.getElementById('modalLotesSubtitulo').textContent =
-        `Código #${producto.id} · Precio: $${Number(producto.Precio_Individual).toFixed(2)} · Stock vigente: ${producto.stock_vigente}`;
-
-      if (!producto.lotes || producto.lotes.length === 0) {
-        return '<div class="text-muted py-3 text-center">Este producto no tiene lotes registrados.</div>';
-      }
-
-      return producto.lotes
-        .map((l) => {
-          const fechaTexto = l.FechaVencimiento
-            ? String(l.FechaVencimiento).slice(0, 10)
-            : 'No vence';
-          const estadoBadge = l.vencido
-            ? '<span class="badge bg-danger">Vencido</span>'
-            : '<span class="badge bg-info text-dark">Vigente</span>';
-
-          return `
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 border-bottom">
-              <div class="d-flex align-items-center gap-2">
-                <span class="fw-semibold">Lote #${l.id}</span>
-                <span>Vence: <strong>${fechaTexto}</strong></span>
-                ${estadoBadge}
-              </div>
-              <div class="d-flex align-items-center gap-2">
-                <label class="small text-muted mb-0">Stock:</label>
-                <input
-                  type="number"
-                  min="0"
-                  class="form-control form-control-sm"
-                  style="width: 90px;"
-                  id="stock-lote-${l.id}"
-                  value="${l.Cantidad}"
-                />
-                <button
-                  class="btn btn-sm btn-primary"
-                  onclick="guardarStockLote(${l.id})"
-                >Guardar stock</button>
-                <button
-                  class="btn btn-sm btn-outline-danger"
-                  onclick="borrarLote(${l.id})"
-                >Borrar lote</button>
-              </div>
-            </div>
-          `;
-        })
-        .join('');
-    }
-
-    function abrirModalLotes(productoId) {
-      const producto = inventarioCache.find((p) => Number(p.id) === Number(productoId));
-      if (!producto) return;
-
-      productoModalActualId = Number(producto.id);
-      document.getElementById('modalLotesLabel').textContent = `Lotes — ${producto.Nombre}`;
-      document.getElementById('modalLotesBody').innerHTML = renderContenidoModalLotes(producto);
-      getModalLotes().show();
-    }
-
     async function guardarStockLote(loteId) {
-      const input = document.getElementById(`stock-lote-${l.id}`?.replace('${l.id}', loteId) || `stock-lote-${loteId}`);
+      const input = document.getElementById(`stock-lote-${loteId}`);
       const cantidad = Number(input.value);
 
       const res = await fetchConPata(`/api/lotes/${loteId}`, {
@@ -339,7 +304,6 @@
 
       const data = await res.json();
       if (!res.ok) return alerta(data.error || 'No se pudo actualizar el stock', 'danger');
-
       alerta(`Stock del lote #${loteId} actualizado a ${cantidad}.`);
       await cargarInventario();
       if (productoModalActualId) {
@@ -355,7 +319,6 @@
       const res = await fetchConPata(`/api/lotes/${loteId}`, { method: 'DELETE' });
       const data = await res.json();
       if (!res.ok) return alerta(data.error || 'No se pudo borrar el lote', 'danger');
-
       alerta(`Lote #${loteId} eliminado.`);
       await cargarInventario();
       if (productoModalActualId) {
@@ -375,22 +338,21 @@
       cargarInventario();
     }
 
-    // En el submit de formProducto:
     document.getElementById('formProducto').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const res = await fetchConPata('/api/productos', {
+      e.preventDefault();
+      const res = await fetchConPata('/api/productos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-        nombre: document.getElementById('nombre').value,
-        precio: document.getElementById('precio').value,
+          nombre: document.getElementById('nombre').value,
+          precio: document.getElementById('precio').value,
         }),
-    });
-    const data = await res.json();
-    if (!res.ok) return alerta(data.error || 'Error al crear producto', 'danger');
-    e.target.reset();
-    alerta(`Producto creado con código #${data.Codigo}.`);
-    cargarInventario();
+      });
+      const data = await res.json();
+      if (!res.ok) return alerta(data.error || 'Error al crear producto', 'danger');
+      e.target.reset();
+      alerta(`Producto creado con código #${data.id}.`);
+      cargarInventario();
     });
 
     document.getElementById('formLote').addEventListener('submit', async (e) => {
@@ -407,42 +369,22 @@
       const data = await res.json();
       if (!res.ok) return alerta(data.error || 'Error al agregar lote', 'danger');
       e.target.reset();
+      document.getElementById('fechaVencimiento').disabled = false;
+      document.getElementById('fechaVencimiento').required = true;
       alerta('Lote agregado.');
       cargarInventario();
     });
+
     const chkNoVence = document.getElementById('noVence');
     const inputFecha = document.getElementById('fechaVencimiento');
-
     chkNoVence.addEventListener('change', () => {
-    inputFecha.disabled = chkNoVence.checked;
-    inputFecha.required = !chkNoVence.checked;
-    if (chkNoVence.checked) inputFecha.value = '';
+      inputFecha.disabled = chkNoVence.checked;
+      inputFecha.required = !chkNoVence.checked;
+      if (chkNoVence.checked) inputFecha.value = '';
     });
 
     cargarInventario();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-
-
-  <!-- MODAL DE LOTES POR PRODUCTO -->
-  <div class="modal fade" id="modalLotes" tabindex="-1" aria-labelledby="modalLotesLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header">
-          <div>
-            <h5 class="modal-title fw-bold mb-0" id="modalLotesLabel">Lotes del producto</h5>
-            <small class="text-muted" id="modalLotesSubtitulo"></small>
-          </div>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-        </div>
-        <div class="modal-body" id="modalLotesBody">
-          <!-- Se rellena dinámicamente -->
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
-        </div>
-      </div>
-    </div>
-  </div>
 </body>
 </html>

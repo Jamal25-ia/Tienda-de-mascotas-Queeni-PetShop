@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reportes y Clientes - Queeni PetShop</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/estilos.css" />
+</head>
+<body class="bg-light">
+  <div id="loaderOverlay" class="d-none">
+    <svg class="pata-girando" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
+      <path d="M32 34c-8.5 0-15 6.2-15 12.8 0 4.4 3.5 7.2 8 7.2 2.6 0 4.8-1 7-1s4.4 1 7 1c4.5 0 8-2.8 8-7.2C47 40.2 40.5 34 32 34z"/>
+      <ellipse cx="16.5" cy="28.5" rx="4.5" ry="6.2" transform="rotate(-18 16.5 28.5)"/>
+      <ellipse cx="26" cy="20.5" rx="4.6" ry="6.6" transform="rotate(-6 26 20.5)"/>
+      <ellipse cx="38" cy="20.5" rx="4.6" ry="6.6" transform="rotate(6 38 20.5)"/>
+      <ellipse cx="47.5" cy="28.5" rx="4.5" ry="6.2" transform="rotate(18 47.5 28.5)"/>
+    </svg>
+    <span class="fw-semibold text-dark">Cargando...</span>
+  </div>
+
+  <nav class="navbar navbar-dark bg-dark px-3">
+    <div class="d-flex align-items-center gap-3">
+      <span class="navbar-brand mb-0 h1">🐾 Queeni PetShop</span>
+      <div class="btn-group btn-group-sm">
+        <a href="/admin/producto" class="btn btn-outline-light">Producto</a>
+        <a href="/admin/gestion" class="btn btn-light fw-semibold">Reportes y Clientes</a>
+      </div>
+    </div>
+    <form action="/logout" method="POST" class="m-0">
+      <button type="submit" class="btn btn-outline-light btn-sm">Cerrar sesión</button>
+    </form>
+  </nav>
+
+  <div class="container py-4">
+    <div id="alerta" class="alert d-none" role="alert"></div>
+
+    <!-- KPIs DEL DÍA -->
+    <div class="row g-3 mb-4">
+      <div class="col-md-4">
+        <div class="card border-0 border-start border-success border-4 shadow-sm h-100">
+          <div class="card-body">
+            <div class="text-uppercase text-muted small fw-semibold">Ingresos de hoy</div>
+            <div class="fs-3 fw-bold text-success mt-1" id="ventasHoyMonto">$0.00</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card border-0 border-start border-primary border-4 shadow-sm h-100">
+          <div class="card-body">
+            <div class="text-uppercase text-muted small fw-semibold">Facturas emitidas hoy</div>
+            <div class="fs-3 fw-bold text-primary mt-1" id="ventasHoyCantidad">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card border-0 border-start border-dark border-4 shadow-sm h-100">
+          <div class="card-body">
+            <div class="text-uppercase text-muted small fw-semibold mb-1">Desglose por pago (hoy)</div>
+            <div class="small" id="ventasHoyMetodos">Sin ventas hoy</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PESTAÑAS -->
+    <ul class="nav nav-pills mb-3 gap-2" id="tabsGestion" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button class="nav-link active fw-semibold" id="tab-facturas-btn" data-bs-toggle="pill" data-bs-target="#panel-facturas" type="button">
+          Historial de Facturas
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold" id="tab-clientes-btn" data-bs-toggle="pill" data-bs-target="#panel-clientes" type="button">
+          Clientes Registrados
+        </button>
+      </li>
+    </ul>
+
+    <div class="tab-content">
+      <div class="tab-pane fade show active" id="panel-facturas" role="tabpanel">
+        <div class="card shadow-sm border-0">
+          <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="fw-bold">Historial de Facturas</span>
+            <div class="d-flex gap-2">
+              <input
+                type="text"
+                id="buscarFactura"
+                class="form-control form-control-sm"
+                placeholder="Buscar por #factura, DNI o método..."
+                oninput="filtrarFacturas()"
+              />
+              <button class="btn btn-outline-secondary btn-sm" onclick="cargarReportes()">Refrescar</button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>#</th>
+                  <th>Fecha y hora</th>
+                  <th>Cliente (DNI)</th>
+                  <th>Cajero</th>
+                  <th>Método</th>
+                  <th>Total</th>
+                  <th class="text-end">Detalle</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyFacturas">
+                <tr><td colspan="7" class="text-center text-muted py-4">Cargando facturas...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-pane fade" id="panel-clientes" role="tabpanel">
+        <div class="card shadow-sm border-0">
+          <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="fw-bold">Clientes Registrados (Control Total)</span>
+            <div class="d-flex gap-2">
+              <input
+                type="text"
+                id="buscarCliente"
+                class="form-control form-control-sm"
+                placeholder="Buscar por DNI o teléfono..."
+                oninput="filtrarClientes()"
+              />
+              <button class="btn btn-outline-secondary btn-sm" onclick="cargarClientes()">Refrescar</button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>DNI</th>
+                  <th>Teléfono</th>
+                  <th>Dirección</th>
+                  <th>Fecha registro</th>
+                  <th>Compras</th>
+                  <th class="text-end">Acción</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyClientes">
+                <tr><td colspan="6" class="text-center text-muted py-4">Cargando clientes...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DETALLE DE FACTURA -->
+  <div class="modal fade" id="modalDetalleFactura" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title fw-bold mb-0" id="modalFacturaTitulo">Factura</h5>
+            <small class="text-muted" id="modalFacturaSubtitulo"></small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body" id="modalFacturaBody"></div>
+        <div class="modal-footer justify-content-between">
+          <span class="fw-bold fs-5 text-success" id="modalFacturaTotal"></span>
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let peticionesActivas = 0;
+    let facturasCache = [];
+    let clientesCache = [];
+    let modalFacturaInstance = null;
+
+    function mostrarLoader(mostrar) {
+      const overlay = document.getElementById('loaderOverlay');
+      if (mostrar) {
+        peticionesActivas++;
+        overlay.classList.remove('d-none');
+      } else {
+        peticionesActivas = Math.max(0, peticionesActivas - 1);
+        if (peticionesActivas === 0) overlay.classList.add('d-none');
+      }
+    }
+
+    async function fetchConPata(url, opciones = {}) {
+      mostrarLoader(true);
+      try {
+        return await fetch(url, opciones);
+      } finally {
+        mostrarLoader(false);
+      }
+    }
+
+    function alerta(msg, tipo = 'success') {
+      const el = document.getElementById('alerta');
+      el.className = `alert alert-${tipo}`;
+      el.textContent = msg;
+      el.classList.remove('d-none');
+      setTimeout(() => el.classList.add('d-none'), 4000);
+    }
+
+    function renderTablaFacturas(lista) {
+      const tbody = document.getElementById('tbodyFacturas');
+      if (!lista.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No se encontraron facturas.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = lista
+        .map((f) => {
+          const fechaStr = new Date(f.Fecha).toLocaleString();
+          return `
+            <tr>
+              <td class="fw-semibold">#${f.id}</td>
+              <td>${fechaStr}</td>
+              <td>${f.cliente_dni ?? '<span class="text-muted">Consumidor final</span>'}</td>
+              <td>${f.responsable_nombre || '—'}</td>
+              <td><span class="badge bg-light text-dark border">${f.metodo_pago || '—'}</span></td>
+              <td class="fw-bold text-success">$${Number(f.Monto || 0).toFixed(2)}</td>
+              <td class="text-end">
+                <button class="btn btn-sm btn-outline-dark" onclick="verDetalleFactura(${f.id})">
+                  Ver ítems (${f.items.length})
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    function filtrarFacturas() {
+      const q = document.getElementById('buscarFactura').value.trim().toLowerCase();
+      if (!q) return renderTablaFacturas(facturasCache);
+
+      const filtradas = facturasCache.filter((f) =>
+        String(f.id).includes(q) ||
+        String(f.cliente_dni || '').toLowerCase().includes(q) ||
+        String(f.metodo_pago || '').toLowerCase().includes(q) ||
+        String(f.responsable_nombre || '').toLowerCase().includes(q)
+      );
+      renderTablaFacturas(filtradas);
+    }
+
+    function verDetalleFactura(facturaId) {
+      const f = facturasCache.find((item) => Number(item.id) === Number(facturaId));
+      if (!f) return;
+
+      document.getElementById('modalFacturaTitulo').textContent = `Factura #${f.id}`;
+      document.getElementById('modalFacturaSubtitulo').textContent =
+        `${new Date(f.Fecha).toLocaleString()} · Cliente: ${f.cliente_dni ?? 'Consumidor final'}`;
+      document.getElementById('modalFacturaTotal').textContent = `Total: $${Number(f.Monto || 0).toFixed(2)}`;
+
+      const body = document.getElementById('modalFacturaBody');
+      if (!f.items.length) {
+        body.innerHTML = '<div class="text-muted text-center py-3">Sin ítems registrados en esta factura.</div>';
+      } else {
+        body.innerHTML = `
+          <ul class="list-group list-group-flush">
+            ${f.items
+              .map((it) => {
+                const nombre = it.producto_nombre || `Producto #${it.id_Item}`;
+                const cant = Number(it.Cantidad || 0);
+                const precio = Number(it.precio_unitario || 0);
+                return `
+                  <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                    <div>
+                      <div class="fw-semibold">${nombre}</div>
+                      <small class="text-muted">${cant} × $${precio.toFixed(2)}</small>
+                    </div>
+                    <span class="fw-bold">$${(cant * precio).toFixed(2)}</span>
+                  </li>
+                `;
+              })
+              .join('')}
+          </ul>
+        `;
+      }
+
+      if (!modalFacturaInstance) {
+        modalFacturaInstance = new bootstrap.Modal(document.getElementById('modalDetalleFactura'));
+      }
+      modalFacturaInstance.show();
+    }
+
+    async function cargarReportes() {
+      const res = await fetchConPata('/api/reportes/ventas');
+      const data = await res.json();
+      if (!res.ok) return alerta(data.error || 'Error al cargar reportes', 'danger');
+
+      document.getElementById('ventasHoyMonto').textContent = `$${Number(data.hoy.total_ventas).toFixed(2)}`;
+      document.getElementById('ventasHoyCantidad').textContent = data.hoy.cantidad_facturas;
+
+      const metodosEl = document.getElementById('ventasHoyMetodos');
+      if (!data.hoy.por_metodo || !data.hoy.por_metodo.length) {
+        metodosEl.innerHTML = '<span class="text-muted">Sin ventas hoy</span>';
+      } else {
+        metodosEl.innerHTML = data.hoy.por_metodo
+          .map((m) => `<span class="badge bg-light text-dark border me-1 mb-1">${m.metodo}: $${Number(m.total).toFixed(2)} (${m.facturas})</span>`)
+          .join('');
+      }
+
+      facturasCache = data.historial || [];
+      filtrarFacturas();
+    }
+
+    function renderTablaClientes(lista) {
+      const tbody = document.getElementById('tbodyClientes');
+      if (!lista.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No hay clientes registrados.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = lista
+        .map((c) => {
+          const fechaReg = c.FechaRegistro ? new Date(c.FechaRegistro).toLocaleDateString() : '—';
+          return `
+            <tr>
+              <td class="fw-semibold">${c.DNI}</td>
+              <td>${c.Teléfono ?? '—'}</td>
+              <td>${c.Dirección || '—'}</td>
+              <td>${fechaReg}</td>
+              <td><span class="badge bg-secondary">${c.total_facturas}</span></td>
+              <td class="text-end">
+                <button class="btn btn-sm btn-outline-danger" onclick="eliminarCliente(${c.DNI})">
+                  Eliminar
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    function filtrarClientes() {
+      const q = document.getElementById('buscarCliente').value.trim().toLowerCase();
+      if (!q) return renderTablaClientes(clientesCache);
+
+      const filtrados = clientesCache.filter((c) =>
+        String(c.DNI).includes(q) ||
+        String(c.Teléfono || '').includes(q) ||
+        String(c.Dirección || '').toLowerCase().includes(q)
+      );
+      renderTablaClientes(filtrados);
+    }
+
+    async function cargarClientes() {
+      const res = await fetchConPata('/api/clientes');
+      const data = await res.json();
+      if (!res.ok) return alerta(data.error || 'Error al cargar clientes', 'danger');
+
+      clientesCache = data;
+      filtrarClientes();
+    }
+
+    async function eliminarCliente(dni) {
+      if (!confirm(`¿Eliminar permanentemente al cliente con DNI ${dni}?`)) return;
+      const res = await fetchConPata(`/api/clientes/${dni}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) return alerta(data.error || 'No se pudo eliminar el cliente', 'danger');
+
+      alerta(`Cliente con DNI ${dni} eliminado.`);
+      cargarClientes();
+    }
+
+    cargarReportes();
+    cargarClientes();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

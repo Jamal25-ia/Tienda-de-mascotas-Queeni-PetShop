@@ -85,8 +85,17 @@ app.post('/login', async (req, res) => {
 
 // Ventanas según rol
 //----------------------------------------ADMIN--------------------------------
+
 app.get('/admin', exigirAdmin, (req, res) => {
-  res.sendFile(path.join(__dirname, 'views', 'admin.html'));
+  res.redirect('/admin/producto');
+});
+
+app.get('/admin/producto', exigirAdmin, (req, res) => {
+  res.sendFile(path.join(__dirname, 'views', 'admin/producto.html'));
+});
+
+app.get('/admin/gestion', exigirAdmin, (req, res) => {
+  res.sendFile(path.join(__dirname, 'views', 'admin/gestion.html'));
 });
 
 // Listar productos con su resumen y todos sus lotes
@@ -280,6 +289,150 @@ app.delete('/api/lotes/:id', exigirAdmin, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error al borrar lote' });
+  }
+});
+
+// ==========================================
+// CLIENTES (CONTROL TOTAL - SOLO ADMIN)
+// ==========================================
+
+// Listar clientes registrados
+app.get('/api/clientes', exigirAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        c."DNI",
+        c."Teléfono",
+        c."Dirección",
+        c."FechaRegistro",
+        COUNT(f.id) AS total_facturas
+      FROM public.clientes c
+      LEFT JOIN public."Factura" f ON f."Cliente" = c."DNI"
+      GROUP BY c."DNI", c."Teléfono", c."Dirección", c."FechaRegistro"
+      ORDER BY c."FechaRegistro" DESC
+    `);
+
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al obtener clientes' });
+  }
+});
+
+// Eliminar cliente por DNI (único rol con permiso: Admin)
+app.delete('/api/clientes/:dni', exigirAdmin, async (req, res) => {
+  const dni = Number(req.params.dni);
+
+  if (!dni || Number.isNaN(dni)) {
+    return res.status(400).json({ error: 'DNI de cliente no válido' });
+  }
+
+  try {
+    const del = await pool.query(
+      'DELETE FROM public.clientes WHERE "DNI" = $1 RETURNING "DNI"',
+      [dni]
+    );
+
+    if (del.rowCount === 0) {
+      return res.status(404).json({ error: 'Cliente no encontrado' });
+    }
+
+    res.json({ ok: true, dni });
+  } catch (err) {
+    // Si tiene facturas asociadas en public."Factura"
+    if (err.code === '23503') {
+      return res.status(400).json({
+        error: 'No se puede eliminar el cliente porque tiene facturas registradas.',
+      });
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Error al eliminar cliente' });
+  }
+});
+
+// ==========================================
+// REPORTES: HISTORIAL Y VENTAS DEL DÍA
+// ==========================================
+
+app.get('/api/reportes/ventas', exigirAdmin, async (req, res) => {
+  try {
+    // 1. Resumen de ventas del día (zona horaria del servidor/BD; ajusta AT TIME ZONE si lo requieres)
+    const resumenHoyRes = await pool.query(`
+      SELECT
+        COALESCE(SUM("Monto"), 0) AS total_ventas_hoy,
+        COUNT(*) AS cantidad_facturas_hoy
+      FROM public."Factura"
+      WHERE "Fecha"::date = CURRENT_DATE
+    `);
+
+    // Desglose por método de pago del día
+    const metodosHoyRes = await pool.query(`
+      SELECT
+        COALESCE(NULLIF(TRIM("Metodo de Pago"), ''), 'No especificado') AS metodo,
+        COUNT(*) AS facturas,
+        COALESCE(SUM("Monto"), 0) AS total
+      FROM public."Factura"
+      WHERE "Fecha"::date = CURRENT_DATE
+      GROUP BY 1
+      ORDER BY total DESC
+    `);
+
+    // 2. Historial de facturas con cliente, responsable e ítems
+    const facturasRes = await pool.query(`
+      SELECT
+        f.id,
+        f."Fecha",
+        f."Monto",
+        f."Metodo de Pago" AS metodo_pago,
+        f."Cliente" AS cliente_dni,
+        c."Teléfono" AS cliente_telefono,
+        c."Dirección" AS cliente_direccion,
+        u."Nombre" AS responsable_nombre
+      FROM public."Factura" f
+      LEFT JOIN public.clientes c ON c."DNI" = f."Cliente"
+      LEFT JOIN public."Usuarios" u ON u.id = f."UsuarioResponsable"
+      ORDER BY f."Fecha" DESC, f.id DESC
+      LIMIT 100
+    `);
+
+    const itemsRes = await pool.query(`
+      SELECT
+        it.id,
+        it.id_factura,
+        it."Cantidad",
+        it."id_Item",
+        inv."Nombre" AS producto_nombre,
+        inv."Precio_Individual" AS precio_unitario
+      FROM public."ItemFactura" it
+      LEFT JOIN public."Inventario" inv ON inv.id = it."id_Item"
+      ORDER BY it.id ASC
+    `);
+
+    const itemsPorFactura = new Map();
+    for (const item of itemsRes.rows) {
+      const fId = Number(item.id_factura);
+      if (!itemsPorFactura.has(fId)) {
+        itemsPorFactura.set(fId, []);
+      }
+      itemsPorFactura.get(fId).push(item);
+    }
+
+    const historial = facturasRes.rows.map((f) => ({
+      ...f,
+      items: itemsPorFactura.get(Number(f.id)) || [],
+    }));
+
+    res.json({
+      hoy: {
+        total_ventas: Number(resumenHoyRes.rows[0].total_ventas_hoy),
+        cantidad_facturas: Number(resumenHoyRes.rows[0].cantidad_facturas_hoy),
+        por_metodo: metodosHoyRes.rows,
+      },
+      historial,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al generar el reporte de ventas' });
   }
 });
 
