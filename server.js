@@ -47,6 +47,8 @@ app.get('/login', (req, res) => {
   res.sendFile(path.join(__dirname, 'views', 'login.html'));
 });
 
+app.use(express.static(path.join(__dirname, 'public')));
+
 // Procesar login
 app.post('/login', async (req, res) => {
   const { correo, pass } = req.body;
@@ -95,9 +97,18 @@ app.get('/api/inventario', exigirAdmin, async (req, res) => {
         i.id,
         i."Nombre",
         i."Precio_Individual",
-        COALESCE(SUM(CASE WHEN l."FechaVencimiento" > CURRENT_DATE THEN l."Cantidad" ELSE 0 END), 0) AS stock_vigente,
-        COALESCE(SUM(CASE WHEN l."FechaVencimiento" <= CURRENT_DATE THEN l."Cantidad" ELSE 0 END), 0) AS stock_vencido,
-        MIN(CASE WHEN l."Cantidad" > 0 AND l."FechaVencimiento" > CURRENT_DATE THEN l."FechaVencimiento" END) AS proximo_vencimiento
+        COALESCE(SUM(CASE
+          WHEN l."FechaVencimiento" IS NULL OR l."FechaVencimiento" > CURRENT_DATE
+          THEN l."Cantidad" ELSE 0
+        END), 0) AS stock_vigente,
+        COALESCE(SUM(CASE
+          WHEN l."FechaVencimiento" IS NOT NULL AND l."FechaVencimiento" <= CURRENT_DATE
+          THEN l."Cantidad" ELSE 0
+        END), 0) AS stock_vencido,
+        MIN(CASE
+          WHEN l."Cantidad" > 0 AND l."FechaVencimiento" IS NOT NULL AND l."FechaVencimiento" > CURRENT_DATE
+          THEN l."FechaVencimiento"
+        END) AS proximo_vencimiento
       FROM public."Inventario" i
       LEFT JOIN public."Lote" l ON l."Producto" = i.id
       GROUP BY i.id, i."Nombre", i."Precio_Individual"
@@ -110,28 +121,54 @@ app.get('/api/inventario', exigirAdmin, async (req, res) => {
         "Producto",
         "Cantidad",
         "FechaVencimiento",
-        ("FechaVencimiento" <= CURRENT_DATE) AS vencido
+        ("FechaVencimiento" IS NOT NULL AND "FechaVencimiento" <= CURRENT_DATE) AS vencido
       FROM public."Lote"
-      ORDER BY "FechaVencimiento" ASC, id ASC
+      ORDER BY "FechaVencimiento" ASC NULLS LAST, id ASC
     `);
 
     const lotesPorProducto = new Map();
     for (const lote of lotesRes.rows) {
-      if (!lotesPorProducto.has(lote.Producto)) {
-        lotesPorProducto.set(lote.Producto, []);
+      const prodId = Number(lote.Producto);
+      if (!lotesPorProducto.has(prodId)) {
+        lotesPorProducto.set(prodId, []);
       }
-      lotesPorProducto.get(lote.Producto).push(lote);
+      lotesPorProducto.get(prodId).push(lote);
     }
 
     const data = productosRes.rows.map((p) => ({
       ...p,
-      lotes: lotesPorProducto.get(p.id) || [],
+      lotes: lotesPorProducto.get(Number(p.id)) || [],
     }));
 
     res.json(data);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error al obtener el inventario' });
+  }
+});
+
+// Agregar lote (permite fechaVencimiento null si el producto no vence)
+app.post('/api/lotes', exigirAdmin, async (req, res) => {
+  const { productoId, cantidad, fechaVencimiento } = req.body;
+  const cantNum = Number(cantidad);
+  const fechaLimpia = fechaVencimiento ? String(fechaVencimiento).trim() : null;
+
+  if (!productoId || Number.isNaN(cantNum) || cantNum <= 0) {
+    return res.status(400).json({ error: 'Completa producto y una cantidad válida' });
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO public."Lote" ("Producto", "Cantidad", "FechaVencimiento")
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [Number(productoId), cantNum, fechaLimpia]
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al registrar lote' });
   }
 });
 
@@ -274,6 +311,7 @@ app.delete('/api/lotes/:id', exigirAdmin, async (req, res) => {
 app.get('/caja', exigirLogin, (req, res) => {
   res.sendFile(path.join(__dirname, 'views', 'cajero.html'));
 });
+
 
 // Cerrar sesión
 app.post('/logout', (req, res) => {
