@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Productos e Inventario - Queeni PetShop</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="/css/estilos.css" />
 </head>
-<body class="bg-light">
+<body>
   <div id="loaderOverlay" class="d-none">
     <svg class="pata-girando" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
       <path d="M32 34c-8.5 0-15 6.2-15 12.8 0 4.4 3.5 7.2 8 7.2 2.6 0 4.8-1 7-1s4.4 1 7 1c4.5 0 8-2.8 8-7.2C47 40.2 40.5 34 32 34z"/>
@@ -19,82 +20,127 @@
     <span class="fw-semibold text-dark">Cargando...</span>
   </div>
 
-  <nav class="navbar navbar-dark bg-dark px-3">
-    <div class="d-flex align-items-center gap-3">
-      <span class="navbar-brand mb-0 h1">🐾 Queeni PetShop</span>
-      <div class="btn-group btn-group-sm">
-        <a href="/admin/producto" class="btn btn-light fw-semibold">Producto</a>
-        <a href="/admin/gestion" class="btn btn-outline-light">Reportes y Clientes</a>
+  <nav class="navbar navbar-dark navbar-pet px-3 px-lg-4 py-2 sticky-top">
+    <div class="container-fluid px-0">
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <span class="navbar-brand mb-0 h1 d-flex align-items-center gap-2">
+          <span class="brand-badge">🐾 Queeni PetShop</span>
+        </span>
+        <div class="btn-group btn-group-sm" role="group">
+          <a href="/admin/producto" class="btn btn-light fw-semibold px-3 rounded-start-pill">
+            <i class="bi bi-box-seam me-1"></i> Producto
+          </a>
+          <a href="/admin/gestion" class="btn btn-outline-light px-3 rounded-end-pill">
+            <i class="bi bi-graph-up-arrow me-1"></i> Reportes y Clientes
+          </a>
+        </div>
       </div>
+      <form action="/logout" method="POST" class="m-0">
+        <button type="submit" class="btn btn-outline-light btn-sm rounded-pill px-3">
+          <i class="bi bi-box-arrow-right me-1"></i> Cerrar sesión
+        </button>
+      </form>
     </div>
-    <form action="/logout" method="POST" class="m-0">
-      <button type="submit" class="btn btn-outline-light btn-sm">Cerrar sesión</button>
-    </form>
   </nav>
 
   <div class="container py-4">
-    <div id="alerta" class="alert d-none" role="alert"></div>
+    <!-- Encabezado de página -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+      <div>
+        <h3 class="fw-bold text-dark mb-0">Inventario y Catálogo</h3>
+        <p class="text-muted small mb-0">Administra los productos de la tienda, precios y control de lotes por vencimiento.</p>
+      </div>
+    </div>
+
+    <div id="alerta" class="alert d-none rounded-3 shadow-sm" role="alert"></div>
 
     <div class="row g-4 mb-4">
+      <!-- Nuevo Producto -->
       <div class="col-md-6">
-        <div class="card shadow-sm border-0 h-100">
-          <div class="card-header bg-white fw-bold">Nuevo Producto</div>
-          <div class="card-body">
+        <div class="card card-pet h-100">
+          <div class="card-header card-header-pet d-flex align-items-center gap-2">
+            <span class="badge rounded-3 p-2" style="background-color: rgba(255, 122, 61, 0.15); color: #ff7a3d;">
+              <i class="bi bi-plus-circle-fill fs-6"></i>
+            </span>
+            <span>Nuevo Producto</span>
+          </div>
+          <div class="card-body p-4">
             <form id="formProducto">
-              <div class="mb-2">
-                <label class="form-label">Nombre</label>
+              <div class="mb-3">
+                <label class="form-label small fw-semibold text-secondary">Nombre del producto</label>
                 <input type="text" class="form-control" id="nombre" required placeholder="Ej. Alimento Gato 1.5kg" />
               </div>
-              <div class="mb-3">
-                <label class="form-label">Precio</label>
-                <input type="number" step="0.01" min="0.01" class="form-control" id="precio" required placeholder="12.50" />
+              <div class="mb-4">
+                <label class="form-label small fw-semibold text-secondary">Precio de venta ($)</label>
+                <div class="input-group">
+                  <span class="input-group-text bg-light text-muted fw-semibold">$</span>
+                  <input type="number" step="0.01" min="0.01" class="form-control" id="precio" required placeholder="12.50" />
+                </div>
               </div>
-              <button type="submit" class="btn btn-primary w-100">Crear Producto</button>
+              <button type="submit" class="btn btn-pet-primary w-100">
+                <i class="bi bi-check2-circle me-1"></i> Crear Producto
+              </button>
             </form>
           </div>
         </div>
       </div>
 
+      <!-- Agregar Lote -->
       <div class="col-md-6">
-        <div class="card shadow-sm border-0 h-100">
-          <div class="card-header bg-white fw-bold">Agregar Lote</div>
-          <div class="card-body">
+        <div class="card card-pet h-100">
+          <div class="card-header card-header-pet d-flex align-items-center gap-2">
+            <span class="badge rounded-3 p-2" style="background-color: rgba(16, 185, 129, 0.15); color: #10b981;">
+              <i class="bi bi-layers-fill fs-6"></i>
+            </span>
+            <span>Agregar Lote de Stock</span>
+          </div>
+          <div class="card-body p-4">
             <form id="formLote">
-              <div class="mb-2">
-                <label class="form-label">Producto</label>
+              <div class="mb-3">
+                <label class="form-label small fw-semibold text-secondary">Producto</label>
                 <select class="form-select" id="productoId" required>
                   <option value="">Selecciona un producto...</option>
                 </select>
               </div>
-              <div class="mb-2">
-                <label class="form-label">Cantidad inicial del lote</label>
-                <input type="number" min="1" class="form-control" id="cantidad" required placeholder="15" />
-              </div>
-              <div class="mb-3">
-                <label class="form-label">Fecha de vencimiento</label>
-                <input type="date" class="form-control mb-2" id="fechaVencimiento" required />
-                <div class="form-check">
-                  <input class="form-check-input" type="checkbox" id="noVence" />
-                  <label class="form-check-label small" for="noVence">
-                    Este producto no tiene fecha de vencimiento
-                  </label>
+              <div class="row g-2 mb-3">
+                <div class="col-sm-6">
+                  <label class="form-label small fw-semibold text-secondary">Cantidad inicial</label>
+                  <input type="number" min="1" class="form-control" id="cantidad" required placeholder="15" />
+                </div>
+                <div class="col-sm-6">
+                  <label class="form-label small fw-semibold text-secondary">Fecha de vencimiento</label>
+                  <input type="date" class="form-control" id="fechaVencimiento" required />
                 </div>
               </div>
-              <button type="submit" class="btn btn-success w-100">Guardar Lote</button>
+              <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="noVence" />
+                <label class="form-check-label small text-muted" for="noVence">
+                  Este producto no tiene fecha de vencimiento
+                </label>
+              </div>
+              <button type="submit" class="btn btn-pet-success w-100">
+                <i class="bi bi-box-arrow-in-down me-1"></i> Guardar Lote
+              </button>
             </form>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="card shadow-sm border-0">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-bold">Productos y Lotes</span>
-        <button class="btn btn-outline-secondary btn-sm" onclick="cargarInventario()">Refrescar</button>
+    <!-- Tabla de Inventario -->
+    <div class="card card-pet overflow-hidden">
+      <div class="card-header card-header-pet d-flex justify-content-between align-items-center">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-clipboard2-data text-primary"></i>
+          <span>Productos y Lotes</span>
+        </div>
+        <button class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="cargarInventario()">
+          <i class="bi bi-arrow-clockwise me-1"></i> Refrescar
+        </button>
       </div>
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-          <thead class="table-light">
+        <table class="table table-hover table-pet align-middle mb-0">
+          <thead>
             <tr>
               <th>Código</th>
               <th>Producto</th>
@@ -106,7 +152,7 @@
             </tr>
           </thead>
           <tbody id="tbodyInventario">
-            <tr><td colspan="7" class="text-center text-muted py-3">Cargando...</td></tr>
+            <tr><td colspan="7" class="text-center text-muted py-4">Cargando inventario...</td></tr>
           </tbody>
         </table>
       </div>
@@ -124,9 +170,9 @@
           </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
         </div>
-        <div class="modal-body" id="modalLotesBody"></div>
+        <div class="modal-body p-4" id="modalLotesBody"></div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+          <button type="button" class="btn btn-light border btn-sm rounded-pill px-3" data-bs-dismiss="modal">Cerrar</button>
         </div>
       </div>
     </div>
@@ -141,20 +187,20 @@
             <h5 class="modal-title fw-bold" id="modalEditarTitulo">Editar Producto</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
           </div>
-          <div class="modal-body">
+          <div class="modal-body p-4">
             <input type="hidden" id="editProductoId" />
             <div class="mb-3">
-              <label class="form-label">Nombre</label>
+              <label class="form-label small fw-semibold text-secondary">Nombre</label>
               <input type="text" class="form-control" id="editNombre" required />
             </div>
             <div class="mb-2">
-              <label class="form-label">Precio</label>
+              <label class="form-label small fw-semibold text-secondary">Precio ($)</label>
               <input type="number" step="0.01" min="0.01" class="form-control" id="editPrecio" required />
             </div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-            <button type="submit" class="btn btn-primary btn-sm">Guardar cambios</button>
+            <button type="button" class="btn btn-light border btn-sm rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-pet-primary btn-sm rounded-pill px-3">Guardar cambios</button>
           </div>
         </form>
       </div>
