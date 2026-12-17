@@ -1,6 +1,7 @@
 let inventarioCache = [];
 let modalLotesInstance = null;
 let productoModalActualId = null;
+let modalEditarInstance = null;
 
 function badgeVencimiento(item) {
   if (Number(item.stock_vigente) <= 0) {
@@ -75,6 +76,21 @@ function abrirModalLotes(productoId) {
   getModalLotes().show();
 }
 
+function abrirModalEditar(productoId) {
+  const producto = inventarioCache.find((p) => Number(p.id) === Number(productoId));
+  if (!producto) return;
+
+  document.getElementById('modalEditarTitulo').textContent = `Editar Producto #${producto.id}`;
+  document.getElementById('editProductoId').value = producto.id;
+  document.getElementById('editNombre').value = producto.Nombre;
+  document.getElementById('editPrecio').value = Number(producto.Precio_Individual).toFixed(2);
+
+  if (!modalEditarInstance) {
+    modalEditarInstance = new bootstrap.Modal(document.getElementById('modalEditarProducto'));
+  }
+  modalEditarInstance.show();
+}
+
 async function cargarInventario() {
   const res = await fetchConPata('/api/inventario');
   const data = await res.json();
@@ -111,6 +127,11 @@ async function cargarInventario() {
           <td>${vencidos > 0 ? `<span class="badge bg-danger">${vencidos}</span>` : '0'}</td>
           <td>${prox} ${badgeVencimiento(p)}</td>
           <td class="text-end">
+            <button
+              class="btn btn-sm btn-outline-primary me-1"
+              type="button"
+              onclick="abrirModalEditar(${p.id})"
+            >Editar Producto</button>
             <button
               class="btn btn-sm btn-outline-dark me-1"
               type="button"
@@ -174,8 +195,11 @@ async function borrarProducto(productoId, nombre) {
   cargarInventario();
 }
 
-// Eventos e inicialización al cargar el DOM
+// ==========================================
+// EVENTOS E INICIALIZACIÓN AL CARGAR EL DOM
+// ==========================================
 document.addEventListener('DOMContentLoaded', () => {
+  // Crear producto
   document.getElementById('formProducto').addEventListener('submit', async (e) => {
     e.preventDefault();
     const res = await fetchConPata('/api/productos', {
@@ -193,6 +217,29 @@ document.addEventListener('DOMContentLoaded', () => {
     cargarInventario();
   });
 
+  // Editar producto
+  document.getElementById('formEditarProducto').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('editProductoId').value;
+
+    const res = await fetchConPata(`/api/productos/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nombre: document.getElementById('editNombre').value,
+        precio: document.getElementById('editPrecio').value,
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) return alerta(data.error || 'Error al actualizar producto', 'danger');
+
+    modalEditarInstance.hide();
+    alerta(`Producto #${id} actualizado correctamente.`);
+    cargarInventario();
+  });
+
+  // Agregar lote
   document.getElementById('formLote').addEventListener('submit', async (e) => {
     e.preventDefault();
     const res = await fetchConPata('/api/lotes', {
@@ -213,6 +260,7 @@ document.addEventListener('DOMContentLoaded', () => {
     cargarInventario();
   });
 
+  // Checkbox "No vence"
   const chkNoVence = document.getElementById('noVence');
   const inputFecha = document.getElementById('fechaVencimiento');
   chkNoVence.addEventListener('change', () => {
@@ -221,5 +269,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (chkNoVence.checked) inputFecha.value = '';
   });
 
+  // Carga inicial
   cargarInventario();
 });

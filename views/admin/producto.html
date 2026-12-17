@@ -131,7 +131,36 @@
       </div>
     </div>
   </div>
-  
+
+  <!-- MODAL EDITAR PRODUCTO -->
+  <div class="modal fade" id="modalEditarProducto" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form id="formEditarProducto">
+          <div class="modal-header">
+            <h5 class="modal-title fw-bold" id="modalEditarTitulo">Editar Producto</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" id="editProductoId" />
+            <div class="mb-3">
+              <label class="form-label">Nombre</label>
+              <input type="text" class="form-control" id="editNombre" required />
+            </div>
+            <div class="mb-2">
+              <label class="form-label">Precio</label>
+              <input type="number" step="0.01" min="0.01" class="form-control" id="editPrecio" required />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar cambios</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <script src="/js/utils.js"></script>
   <script src="/js/producto.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

@@ -98,6 +98,40 @@ app.get('/admin/gestion', exigirAdmin, (req, res) => {
   res.sendFile(path.join(__dirname, 'views', 'admin/gestion.html'));
 });
 
+// Editar nombre y precio de un producto
+app.put('/api/productos/:id', exigirAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  const { nombre, precio } = req.body;
+  const precioNum = Number(precio);
+
+  if (!id || Number.isNaN(id)) {
+    return res.status(400).json({ error: 'ID de producto no válido' });
+  }
+
+  if (!nombre?.trim() || Number.isNaN(precioNum) || precioNum <= 0) {
+    return res.status(400).json({ error: 'Nombre y precio válido son obligatorios' });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE public."Inventario"
+       SET "Nombre" = $1, "Precio_Individual" = $2
+       WHERE id = $3
+       RETURNING *`,
+      [nombre.trim(), precioNum, id]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Producto no encontrado' });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al actualizar el producto' });
+  }
+});
+
 // Listar productos con su resumen y todos sus lotes
 app.get('/api/inventario', exigirAdmin, async (req, res) => {
   try {
