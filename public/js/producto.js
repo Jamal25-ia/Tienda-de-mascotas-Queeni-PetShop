@@ -66,6 +66,13 @@ function renderContenidoModalLotes(producto) {
     .join('');
 }
 
+function refrescarModalLotes() {
+  if (!productoModalActualId) return;
+  const producto = inventarioCache.find((p) => Number(p.id) === productoModalActualId);
+  if (!producto) return;
+  document.getElementById('modalLotesBody').innerHTML = renderContenidoModalLotes(producto);
+}
+
 function abrirModalLotes(productoId) {
   const producto = inventarioCache.find((p) => Number(p.id) === Number(productoId));
   if (!producto) return;
@@ -91,27 +98,60 @@ function abrirModalEditar(productoId) {
   modalEditarInstance.show();
 }
 
-async function cargarInventario() {
-  const res = await fetchConPata('/api/inventario');
-  const data = await res.json();
-  inventarioCache = data;
-
+function renderOpcionesProducto(filtro = '') {
   const select = document.getElementById('productoId');
+  if (!select) return;
+
+  const valorActual = select.value;
+  const termino = filtro.trim().toLowerCase();
+  const productos = inventarioCache.filter((p) => {
+    if (!termino) return true;
+    const nombre = String(p.Nombre || '').toLowerCase();
+    const id = String(p.id);
+    return nombre.includes(termino) || id.includes(termino);
+  });
+
   select.innerHTML = '<option value="">Selecciona un producto...</option>';
-  data.forEach((p) => {
+  productos.forEach((p) => {
     const opt = document.createElement('option');
     opt.value = p.id;
     opt.textContent = `#${p.id} - ${p.Nombre}`;
     select.appendChild(opt);
   });
 
+  if (valorActual && productos.some((p) => String(p.id) === String(valorActual))) {
+    select.value = valorActual;
+  } else if (productos.length === 1 && termino) {
+    select.value = String(productos[0].id);
+  } else if (productos.length === 0 && termino) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = 'No hay productos que coincidan';
+    opt.disabled = true;
+    select.appendChild(opt);
+  }
+}
+
+function renderTablaProductos(filtro = '') {
   const tbody = document.getElementById('tbodyInventario');
-  if (data.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">Sin productos.</td></tr>';
+  const termino = filtro.trim().toLowerCase();
+
+  const productos = inventarioCache.filter((p) => {
+    if (!termino) return true;
+    const nombre = String(p.Nombre || '').toLowerCase();
+    const id = String(p.id);
+    return nombre.includes(termino) || id.includes(termino);
+  });
+
+  if (productos.length === 0) {
+    const mensaje = inventarioCache.length === 0
+      ? 'Sin productos.'
+      : 'No se encontraron productos con ese criterio.';
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-3">${mensaje}</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = data
+  tbody.innerHTML = productos
     .map((p) => {
       const prox = p.proximo_vencimiento
         ? String(p.proximo_vencimiento).slice(0, 10)
@@ -149,6 +189,18 @@ async function cargarInventario() {
     .join('');
 }
 
+async function cargarInventario() {
+  const res = await fetchConPata('/api/inventario');
+  const data = await res.json();
+  inventarioCache = data;
+
+  const buscadorProducto = document.getElementById('buscadorProductoLote');
+  renderOpcionesProducto(buscadorProducto ? buscadorProducto.value : '');
+
+  const buscadorTabla = document.getElementById('buscadorProductos');
+  renderTablaProductos(buscadorTabla ? buscadorTabla.value : '');
+}
+
 async function guardarStockLote(loteId) {
   const input = document.getElementById(`stock-lote-${loteId}`);
   const cantidad = Number(input.value);
@@ -163,12 +215,7 @@ async function guardarStockLote(loteId) {
   if (!res.ok) return alerta(data.error || 'No se pudo actualizar el stock', 'danger');
   alerta(`Stock del lote #${loteId} actualizado a ${cantidad}.`);
   await cargarInventario();
-  if (productoModalActualId) {
-    const actualizado = inventarioCache.find((p) => Number(p.id) === productoModalActualId);
-    if (actualizado) {
-      document.getElementById('modalLotesBody').innerHTML = renderContenidoModalLotes(actualizado);
-    }
-  }
+  refrescarModalLotes();
 }
 
 async function borrarLote(loteId) {
@@ -178,12 +225,7 @@ async function borrarLote(loteId) {
   if (!res.ok) return alerta(data.error || 'No se pudo borrar el lote', 'danger');
   alerta(`Lote #${loteId} eliminado.`);
   await cargarInventario();
-  if (productoModalActualId) {
-    const actualizado = inventarioCache.find((p) => Number(p.id) === productoModalActualId);
-    if (actualizado) {
-      document.getElementById('modalLotesBody').innerHTML = renderContenidoModalLotes(actualizado);
-    }
-  }
+  refrescarModalLotes();
 }
 
 async function borrarProducto(productoId, nombre) {
@@ -267,6 +309,18 @@ document.addEventListener('DOMContentLoaded', () => {
     inputFecha.disabled = chkNoVence.checked;
     inputFecha.required = !chkNoVence.checked;
     if (chkNoVence.checked) inputFecha.value = '';
+  });
+
+  // Buscador de producto para crear lote
+  const buscadorProductoLote = document.getElementById('buscadorProductoLote');
+  buscadorProductoLote.addEventListener('input', (e) => {
+    renderOpcionesProducto(e.target.value);
+  });
+
+  // Buscador de la tabla de productos/lotes
+  const buscadorProductos = document.getElementById('buscadorProductos');
+  buscadorProductos.addEventListener('input', (e) => {
+    renderTablaProductos(e.target.value);
   });
 
   // Carga inicial
