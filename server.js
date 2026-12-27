@@ -778,9 +778,9 @@ app.put('/api/caja/clientes/:dni', exigirLogin, async (req, res) => {
 app.post('/api/caja/ventas', exigirLogin, async (req, res) => {
   const { clienteDni, metodoPago, items } = req.body;
   const metodo = String(metodoPago || 'Efectivo').trim() || 'Efectivo';
-  const dni = clienteDni ? String(clienteDni).trim() : null;
+  const dni = String(clienteDni ?? '').trim();
 
-  if (!dni) {
+  if (!/^\d+$/.test(dni)) {
     return res.status(400).json({ error: 'Debes seleccionar un cliente registrado por cédula/DNI para poder cobrar.' });
   }
   if (!Array.isArray(items) || items.length === 0) {
@@ -808,13 +808,9 @@ app.post('/api/caja/ventas', exigirLogin, async (req, res) => {
   try {
     await client.query('BEGIN');
 
-    let clienteId = null;
-    if (dni) {
-      if (!/^\d+$/.test(dni)) throw { status: 400, message: 'DNI de cliente no válido' };
-      const cRes = await client.query('SELECT "DNI" FROM public.clientes WHERE "DNI" = $1', [Number(dni)]);
-      if (cRes.rowCount === 0) throw { status: 400, message: 'El cliente seleccionado no existe. Regístralo antes de facturar.' };
-      clienteId = Number(dni);
-    }
+    const cRes = await client.query('SELECT "DNI" FROM public.clientes WHERE "DNI" = $1', [Number(dni)]);
+    if (cRes.rowCount === 0) throw { status: 400, message: 'El cliente seleccionado no existe. Regístralo antes de facturar.' };
+    const clienteId = Number(dni);
 
     let total = 0;
     const detalles = [];
@@ -917,7 +913,6 @@ app.post('/api/caja/ventas', exigirLogin, async (req, res) => {
       },
       items: detalles,
       total,
-      advertencia_vencidos: detalles.length ? undefined : undefined,
     });
   } catch (err) {
     await client.query('ROLLBACK');

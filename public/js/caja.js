@@ -455,20 +455,17 @@ function mostrarFactura(data) {
   const items = data.items || [];
   const fecha = factura.Fecha ? new Date(factura.Fecha).toLocaleString('es-EC') : new Date().toLocaleString('es-EC');
   const metodo = factura.metodo_pago || document.getElementById('metodoPago').value || '—';
-  const clienteDni = factura.cliente_dni || (clienteSeleccionado ? clienteSeleccionado.DNI : null);
+  const clienteDni = factura.cliente_dni;
 
   document.getElementById('facturaTitulo').textContent = `Factura #${factura.id ?? '—'}`;
   document.getElementById('facturaSubtitulo').textContent = `Venta registrada en caja`;
   document.getElementById('facturaFecha').textContent = fecha;
   document.getElementById('facturaMetodo').textContent = metodo;
 
-  const mismoCliente = clienteSeleccionado && clienteDni && String(clienteSeleccionado.DNI) === String(clienteDni) ? clienteSeleccionado : null;
-  const nombre = mismoCliente ? nombreCompletoCliente(mismoCliente) : '';
-  const tel = mismoCliente && mismoCliente['Teléfono'] ? ` · Tel: ${mismoCliente['Teléfono']}` : '';
-  const dir = mismoCliente && mismoCliente['Dirección'] ? ` · ${mismoCliente['Dirección']}` : '';
-  document.getElementById('facturaCliente').textContent = nombre
-    ? `${nombre} (DNI ${clienteDni})`
-    : `DNI ${clienteDni ?? '—'}`;
+  const nombre = nombreCompletoCliente(clienteSeleccionado);
+  const tel = clienteSeleccionado && clienteSeleccionado['Teléfono'] ? ` · Tel: ${clienteSeleccionado['Teléfono']}` : '';
+  const dir = clienteSeleccionado && clienteSeleccionado['Dirección'] ? ` · ${clienteSeleccionado['Dirección']}` : '';
+  document.getElementById('facturaCliente').textContent = `${nombre} (DNI ${clienteDni})`;
   document.getElementById('facturaClienteDetalle').textContent = `Cliente registrado${tel}${dir}`;
 
   const tbody = document.getElementById('facturaItems');
