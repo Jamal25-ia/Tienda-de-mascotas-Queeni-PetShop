@@ -462,17 +462,14 @@ function mostrarFactura(data) {
   document.getElementById('facturaFecha').textContent = fecha;
   document.getElementById('facturaMetodo').textContent = metodo;
 
-  if (clienteDni) {
-    const mismoCliente = clienteSeleccionado && String(clienteSeleccionado.DNI) === String(clienteDni) ? clienteSeleccionado : null;
-    const nombre = mismoCliente ? nombreCompletoCliente(mismoCliente) : '';
-    const tel = mismoCliente && mismoCliente['Teléfono'] ? ` · Tel: ${mismoCliente['Teléfono']}` : '';
-    const dir = mismoCliente && mismoCliente['Dirección'] ? ` · ${mismoCliente['Dirección']}` : '';
-    document.getElementById('facturaCliente').textContent = nombre ? `${nombre} (DNI ${clienteDni})` : `DNI ${clienteDni}`;
-    document.getElementById('facturaClienteDetalle').textContent = `Cliente registrado${tel}${dir}`;
-  } else {
-    document.getElementById('facturaCliente').textContent = `DNI ${clienteDni}`;
-    document.getElementById('facturaClienteDetalle').textContent = 'Cliente registrado';
-  }
+  const mismoCliente = clienteSeleccionado && clienteDni && String(clienteSeleccionado.DNI) === String(clienteDni) ? clienteSeleccionado : null;
+  const nombre = mismoCliente ? nombreCompletoCliente(mismoCliente) : '';
+  const tel = mismoCliente && mismoCliente['Teléfono'] ? ` · Tel: ${mismoCliente['Teléfono']}` : '';
+  const dir = mismoCliente && mismoCliente['Dirección'] ? ` · ${mismoCliente['Dirección']}` : '';
+  document.getElementById('facturaCliente').textContent = nombre
+    ? `${nombre} (DNI ${clienteDni})`
+    : `DNI ${clienteDni ?? '—'}`;
+  document.getElementById('facturaClienteDetalle').textContent = `Cliente registrado${tel}${dir}`;
 
   const tbody = document.getElementById('facturaItems');
   tbody.innerHTML = items.map((it) => `
