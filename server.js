@@ -468,13 +468,15 @@ app.get('/api/clientes', exigirAdmin, async (req, res) => {
     const result = await pool.query(`
       SELECT
         c."DNI",
+        c."Nombres",
+        c."Apellidos",
         c."Teléfono",
         c."Dirección",
         c."FechaRegistro",
         COUNT(f.id) AS total_facturas
       FROM public.clientes c
       LEFT JOIN public."Factura" f ON f."Cliente" = c."DNI"
-      GROUP BY c."DNI", c."Teléfono", c."Dirección", c."FechaRegistro"
+      GROUP BY c."DNI", c."Nombres", c."Apellidos", c."Teléfono", c."Dirección", c."FechaRegistro"
       ORDER BY c."FechaRegistro" DESC
     `);
 
@@ -551,6 +553,8 @@ app.get('/api/reportes/ventas', exigirAdmin, async (req, res) => {
         f."Monto",
         f."Metodo de Pago" AS metodo_pago,
         f."Cliente" AS cliente_dni,
+        c."Nombres" AS cliente_nombres,
+        c."Apellidos" AS cliente_apellidos,
         c."Teléfono" AS cliente_telefono,
         c."Dirección" AS cliente_direccion,
         u."Nombre" AS responsable_nombre
@@ -605,6 +609,323 @@ app.get('/api/reportes/ventas', exigirAdmin, async (req, res) => {
 //----------------------------------------CAJERo
 app.get('/caja', exigirLogin, (req, res) => {
   res.sendFile(path.join(__dirname, 'views', 'cajero.html'));
+});
+
+// ==========================================
+// API CAJA (Cajero/Admin) - Clientes y Ventas
+// ==========================================
+
+// Buscar productos para caja (por código exacto o nombre). Incluye estado de stock/vencimiento.
+app.get('/api/caja/productos', exigirLogin, async (req, res) => {
+  const q = String(req.query.buscar || '').trim();
+  if (!q) return res.json([]);
+
+  const esNumero = /^\d+$/.test(q);
+  try {
+    const params = [];
+    let where = '';
+    if (esNumero) {
+      params.push(Number(q), `%${q}%`);
+      where = 'WHERE i.id = $1 OR i."Nombre" ILIKE $2';
+    } else {
+      params.push(`%${q}%`);
+      where = 'WHERE i."Nombre" ILIKE $1';
+    }
+
+    const result = await pool.query(`
+      SELECT
+        i.id,
+        i."Nombre",
+        i."Precio_Individual",
+        COALESCE(SUM(CASE
+          WHEN l."FechaVencimiento" IS NULL OR l."FechaVencimiento" > CURRENT_DATE
+          THEN l."Cantidad" ELSE 0
+        END), 0) AS stock_vigente,
+        COALESCE(SUM(CASE
+          WHEN l."FechaVencimiento" IS NOT NULL AND l."FechaVencimiento" <= CURRENT_DATE
+          THEN l."Cantidad" ELSE 0
+        END), 0) AS stock_vencido,
+        MIN(CASE
+          WHEN l."Cantidad" > 0 AND l."FechaVencimiento" IS NOT NULL AND l."FechaVencimiento" > CURRENT_DATE
+          THEN l."FechaVencimiento"
+        END) AS proximo_vencimiento,
+        BOOL_OR(l.id IS NOT NULL) AS tiene_lotes,
+        BOOL_OR(l."FechaVencimiento" IS NOT NULL AND l."FechaVencimiento" <= CURRENT_DATE AND l."Cantidad" > 0) AS tiene_vencidos
+      FROM public."Inventario" i
+      LEFT JOIN public."Lote" l ON l."Producto" = i.id
+      ${where}
+      GROUP BY i.id, i."Nombre", i."Precio_Individual"
+      ORDER BY
+        CASE WHEN $1::text ~ '^\d+$' AND i.id::text = $1::text THEN 0 ELSE 1 END,
+        i."Nombre" ASC
+      LIMIT 20
+    `, params);
+
+    // Normalizar tipos numéricos
+    const data = result.rows.map((r) => ({
+      ...r,
+      stock_vigente: Number(r.stock_vigente || 0),
+      stock_vencido: Number(r.stock_vencido || 0),
+      Precio_Individual: Number(r.Precio_Individual || 0),
+    }));
+    res.json(data);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al buscar productos' });
+  }
+});
+
+// Obtener cliente por DNI (para seleccionar en caja)
+app.get('/api/caja/clientes/:dni', exigirLogin, async (req, res) => {
+  const dni = String(req.params.dni || '').trim();
+  if (!/^\d+$/.test(dni)) {
+    return res.status(400).json({ error: 'La cédula/DNI debe contener solo números' });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT "DNI", "Nombres", "Apellidos", "Teléfono", "Dirección", "FechaRegistro"
+       FROM public.clientes WHERE "DNI" = $1`,
+      [Number(dni)]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Cliente no encontrado' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al buscar cliente' });
+  }
+});
+
+// Registrar cliente (sin eliminar). DNI obligatorio.
+app.post('/api/caja/clientes', exigirLogin, async (req, res) => {
+  const dniRaw = String(req.body.dni ?? '').trim();
+  const nombres = String(req.body.nombres ?? '').trim();
+  const apellidos = String(req.body.apellidos ?? '').trim();
+  const telefonoRaw = String(req.body.telefono ?? '').trim();
+  const direccion = String(req.body.direccion ?? '').trim();
+
+  if (!/^\d+$/.test(dniRaw)) {
+    return res.status(400).json({ error: 'La cédula/DNI es obligatoria y debe ser numérica' });
+  }
+  if (!nombres || !apellidos) {
+    return res.status(400).json({ error: 'Nombres y apellidos son obligatorios' });
+  }
+  const dni = Number(dniRaw);
+  const telefono = telefonoRaw ? ( /^\d+$/.test(telefonoRaw) ? Number(telefonoRaw) : null ) : null;
+  if (telefonoRaw && telefono === null) {
+    return res.status(400).json({ error: 'El teléfono debe contener solo números' });
+  }
+
+  try {
+    const existe = await pool.query('SELECT "DNI" FROM public.clientes WHERE "DNI" = $1', [dni]);
+    if (existe.rowCount > 0) {
+      return res.status(409).json({ error: 'Ya existe un cliente con esa cédula/DNI' });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO public.clientes ("DNI", "Nombres", "Apellidos", "Teléfono", "Dirección")
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING "DNI", "Nombres", "Apellidos", "Teléfono", "Dirección", "FechaRegistro"`,
+      [dni, nombres, apellidos, telefono, direccion || null]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al registrar cliente' });
+  }
+});
+
+// Editar cliente (sin eliminar)
+app.put('/api/caja/clientes/:dni', exigirLogin, async (req, res) => {
+  const dniParam = String(req.params.dni || '').trim();
+  if (!/^\d+$/.test(dniParam)) {
+    return res.status(400).json({ error: 'DNI no válido' });
+  }
+  const dni = Number(dniParam);
+  const nombres = String(req.body.nombres ?? '').trim();
+  const apellidos = String(req.body.apellidos ?? '').trim();
+  const telefonoRaw = String(req.body.telefono ?? '').trim();
+  const direccion = String(req.body.direccion ?? '').trim();
+  const telefono = telefonoRaw ? (/^\d+$/.test(telefonoRaw) ? Number(telefonoRaw) : null) : null;
+  if (telefonoRaw && telefono === null) {
+    return res.status(400).json({ error: 'El teléfono debe contener solo números' });
+  }
+  if (!nombres || !apellidos) {
+    return res.status(400).json({ error: 'Nombres y apellidos son obligatorios' });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE public.clientes
+       SET "Nombres" = $1, "Apellidos" = $2, "Teléfono" = $3, "Dirección" = $4
+       WHERE "DNI" = $5
+       RETURNING "DNI", "Nombres", "Apellidos", "Teléfono", "Dirección", "FechaRegistro"`,
+      [nombres, apellidos, telefono, direccion || null, dni]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Cliente no encontrado' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al actualizar cliente' });
+  }
+});
+
+// Crear venta / factura. Valida stock vigente y bloquea productos vencidos sin stock vigente.
+// Descuenta de lotes vigentes por fecha de vencimiento más próxima (FEFO) y luego sin vencimiento.
+app.post('/api/caja/ventas', exigirLogin, async (req, res) => {
+  const { clienteDni, metodoPago, items } = req.body;
+  const metodo = String(metodoPago || 'Efectivo').trim() || 'Efectivo';
+  const dni = clienteDni ? String(clienteDni).trim() : null;
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'El carrito está vacío' });
+  }
+
+  // Normalizar y validar items
+  const itemsNorm = [];
+  for (const it of items) {
+    const productoId = Number(it.productoId);
+    const cantidad = Number(it.cantidad);
+    if (!productoId || Number.isNaN(productoId) || !cantidad || Number.isNaN(cantidad) || cantidad <= 0) {
+      return res.status(400).json({ error: 'Hay items inválidos en el carrito' });
+    }
+    itemsNorm.push({ productoId, cantidad: Math.floor(cantidad) });
+  }
+  // Consolidar productos repetidos
+  const consolidado = new Map();
+  for (const it of itemsNorm) {
+    consolidado.set(it.productoId, (consolidado.get(it.productoId) || 0) + it.cantidad);
+  }
+  const itemsFinal = Array.from(consolidado.entries()).map(([productoId, cantidad]) => ({ productoId, cantidad }));
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    let clienteId = null;
+    if (dni) {
+      if (!/^\d+$/.test(dni)) throw { status: 400, message: 'DNI de cliente no válido' };
+      const cRes = await client.query('SELECT "DNI" FROM public.clientes WHERE "DNI" = $1', [Number(dni)]);
+      if (cRes.rowCount === 0) throw { status: 400, message: 'El cliente seleccionado no existe. Regístralo antes de facturar.' };
+      clienteId = Number(dni);
+    }
+
+    let total = 0;
+    const detalles = [];
+
+    for (const item of itemsFinal) {
+      const prodRes = await client.query(
+        'SELECT id, "Nombre", "Precio_Individual" FROM public."Inventario" WHERE id = $1 FOR UPDATE',
+        [item.productoId]
+      );
+      if (prodRes.rowCount === 0) throw { status: 400, message: `Producto #${item.productoId} no encontrado` };
+      const prod = prodRes.rows[0];
+
+      // Bloquear si hay lotes vencidos con cantidad y NO hay suficiente stock vigente (regla de seguridad).
+      // También bloqueamos intento explícito de vender algo cuyo único stock disponible está vencido.
+      const lotesRes = await client.query(
+        `SELECT id, "Cantidad", "FechaVencimiento",
+                ("FechaVencimiento" IS NOT NULL AND "FechaVencimiento" <= CURRENT_DATE) AS vencido
+         FROM public."Lote"
+         WHERE "Producto" = $1 AND "Cantidad" > 0
+         ORDER BY
+           CASE WHEN "FechaVencimiento" IS NULL THEN 1 ELSE 0 END,
+           "FechaVencimiento" ASC,
+           id ASC
+         FOR UPDATE`,
+        [item.productoId]
+      );
+
+      const lotesVigentes = lotesRes.rows.filter(l => !l.vencido);
+      const lotesVencidos = lotesRes.rows.filter(l => l.vencido);
+      const stockVigente = lotesVigentes.reduce((a, l) => a + Number(l.Cantidad), 0);
+      const stockVencido = lotesVencidos.reduce((a, l) => a + Number(l.Cantidad), 0);
+
+      // Si el producto tiene stock vencido y el usuario está intentando venderlo (cualquier caso donde no alcance vigente),
+      // avisar claramente. Si no hay stock vigente pero sí vencido -> bloqueo por vencido.
+      if (stockVigente < item.cantidad) {
+        if (stockVencido > 0 && stockVigente === 0) {
+          throw {
+            status: 409,
+            code: 'PRODUCTO_VENCIDO',
+            message: `El producto "${prod.Nombre}" tiene lote(s) vencido(s) y no tiene stock vigente disponible.`,
+            producto: { id: prod.id, nombre: prod.Nombre, stock_vigente: stockVigente, stock_vencido: stockVencido }
+          };
+        }
+        throw {
+          status: 400,
+          message: `Stock insuficiente para "${prod.Nombre}". Disponible vigente: ${stockVigente}, solicitado: ${item.cantidad}.`
+        };
+      }
+
+      // Si hay lotes vencidos presentes (aunque haya vigente), permitimos vender solo del vigente.
+      // El bloqueo duro por "producto vencido" se usa cuando se intenta vender vencido/sin vigente.
+      let restante = item.cantidad;
+      for (const lote of lotesVigentes) {
+        if (restante <= 0) break;
+        const tomar = Math.min(restante, Number(lote.Cantidad));
+        await client.query('UPDATE public."Lote" SET "Cantidad" = "Cantidad" - $1 WHERE id = $2', [tomar, lote.id]);
+        restante -= tomar;
+      }
+      if (restante > 0) {
+        throw { status: 400, message: `No se pudo descontar stock completo para "${prod.Nombre}".` };
+      }
+
+      const precio = Number(prod.Precio_Individual);
+      const subtotal = precio * item.cantidad;
+      total += subtotal;
+      detalles.push({
+        productoId: prod.id,
+        nombre: prod.Nombre,
+        cantidad: item.cantidad,
+        precio_unitario: precio,
+        subtotal,
+      });
+    }
+
+    const facturaRes = await client.query(
+      `INSERT INTO public."Factura" ("Monto", "Metodo de Pago", "UsuarioResponsable", "Cliente")
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, "Fecha", "Monto", "Metodo de Pago", "Cliente", "UsuarioResponsable"`,
+      [total, metodo, req.session.usuario.id, clienteId]
+    );
+    const factura = facturaRes.rows[0];
+
+    for (const d of detalles) {
+      await client.query(
+        `INSERT INTO public."ItemFactura" (id_factura, "Cantidad", "id_Item")
+         VALUES ($1, $2, $3)`,
+        [factura.id, d.cantidad, d.productoId]
+      );
+    }
+
+    await client.query('COMMIT');
+
+    res.status(201).json({
+      ok: true,
+      factura: {
+        ...factura,
+        metodo_pago: factura['Metodo de Pago'],
+        cliente_dni: factura.Cliente,
+        responsable_nombre: req.session.usuario.nombre || req.session.usuario.correo,
+      },
+      items: detalles,
+      total,
+      advertencia_vencidos: detalles.length ? undefined : undefined,
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if (err && err.status) {
+      return res.status(err.status).json({ error: err.message, code: err.code, producto: err.producto });
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Error al registrar la venta' });
+  } finally {
+    client.release();
+  }
 });
 
 

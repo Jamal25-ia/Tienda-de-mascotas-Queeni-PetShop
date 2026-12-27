@@ -12,11 +12,15 @@ function renderTablaFacturas(lista) {
   tbody.innerHTML = lista
     .map((f) => {
       const fechaStr = new Date(f.Fecha).toLocaleString();
+      const clienteNombre = [f.cliente_nombres, f.cliente_apellidos].filter(Boolean).join(' ').trim();
+      const clienteLabel = f.cliente_dni
+        ? `${clienteNombre ? `${clienteNombre} · ` : ''}DNI ${f.cliente_dni}`
+        : '<span class="text-muted">Consumidor final</span>';
       return `
         <tr>
           <td class="fw-semibold">#${f.id}</td>
           <td>${fechaStr}</td>
-          <td>${f.cliente_dni ?? '<span class="text-muted">Consumidor final</span>'}</td>
+          <td>${clienteLabel}</td>
           <td>${f.responsable_nombre || '—'}</td>
           <td><span class="badge bg-light text-dark border">${f.metodo_pago || '—'}</span></td>
           <td class="fw-bold text-success">$${Number(f.Monto || 0).toFixed(2)}</td>
@@ -38,6 +42,8 @@ function filtrarFacturas() {
   const filtradas = facturasCache.filter((f) =>
     String(f.id).includes(q) ||
     String(f.cliente_dni || '').toLowerCase().includes(q) ||
+    String(f.cliente_nombres || '').toLowerCase().includes(q) ||
+    String(f.cliente_apellidos || '').toLowerCase().includes(q) ||
     String(f.metodo_pago || '').toLowerCase().includes(q) ||
     String(f.responsable_nombre || '').toLowerCase().includes(q)
   );
@@ -48,9 +54,10 @@ function verDetalleFactura(facturaId) {
   const f = facturasCache.find((item) => Number(item.id) === Number(facturaId));
   if (!f) return;
 
+  const clienteNombre = [f.cliente_nombres, f.cliente_apellidos].filter(Boolean).join(' ').trim();
   document.getElementById('modalFacturaTitulo').textContent = `Factura #${f.id}`;
   document.getElementById('modalFacturaSubtitulo').textContent =
-    `${new Date(f.Fecha).toLocaleString()} · Cliente: ${f.cliente_dni ?? 'Consumidor final'}`;
+    `${new Date(f.Fecha).toLocaleString()} · Cliente: ${f.cliente_dni ? `${clienteNombre ? clienteNombre + ' · ' : ''}DNI ${f.cliente_dni}` : 'Consumidor final'}`;
   document.getElementById('modalFacturaTotal').textContent = `Total: $${Number(f.Monto || 0).toFixed(2)}`;
 
   const body = document.getElementById('modalFacturaBody');
@@ -109,16 +116,18 @@ async function cargarReportes() {
 function renderTablaClientes(lista) {
   const tbody = document.getElementById('tbodyClientes');
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No hay clientes registrados.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No hay clientes registrados.</td></tr>';
     return;
   }
 
   tbody.innerHTML = lista
     .map((c) => {
       const fechaReg = c.FechaRegistro ? new Date(c.FechaRegistro).toLocaleDateString() : '—';
+      const nombre = [c.Nombres, c.Apellidos].filter(Boolean).join(' ').trim() || '—';
       return `
         <tr>
           <td class="fw-semibold">${c.DNI}</td>
+          <td>${nombre}</td>
           <td>${c.Teléfono ?? '—'}</td>
           <td>${c.Dirección || '—'}</td>
           <td>${fechaReg}</td>
@@ -140,6 +149,8 @@ function filtrarClientes() {
 
   const filtrados = clientesCache.filter((c) =>
     String(c.DNI).includes(q) ||
+    String(c.Nombres || '').toLowerCase().includes(q) ||
+    String(c.Apellidos || '').toLowerCase().includes(q) ||
     String(c.Teléfono || '').includes(q) ||
     String(c.Dirección || '').toLowerCase().includes(q)
   );

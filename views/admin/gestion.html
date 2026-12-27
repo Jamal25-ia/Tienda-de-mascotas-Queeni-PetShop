@@ -170,7 +170,7 @@
                   type="text"
                   id="buscarCliente"
                   class="form-control border-start-0"
-                  placeholder="Buscar por DNI o teléfono..."
+                  placeholder="Buscar por DNI, nombre o teléfono..."
                   oninput="filtrarClientes()"
                 />
               </div>
@@ -184,6 +184,7 @@
               <thead>
                 <tr>
                   <th>DNI</th>
+                  <th>Cliente</th>
                   <th>Teléfono</th>
                   <th>Dirección</th>
                   <th>Fecha registro</th>
@@ -192,7 +193,7 @@
                 </tr>
               </thead>
               <tbody id="tbodyClientes">
-                <tr><td colspan="6" class="text-center text-muted py-4">Cargando clientes...</td></tr>
+                <tr><td colspan="7" class="text-center text-muted py-4">Cargando clientes...</td></tr>
               </tbody>
             </table>
           </div>
