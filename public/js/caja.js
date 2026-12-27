@@ -82,7 +82,7 @@ function escapeHtml(str) {
     .replaceAll("'", '&#039;');
 }
 
-async function buscarProductos(agregarSiUnico = false) {
+async function buscarProductos() {
   const q = document.getElementById('inputBusquedaProducto').value.trim();
   if (!q) {
     ocultarResultadosBusqueda();
@@ -93,18 +93,6 @@ async function buscarProductos(agregarSiUnico = false) {
   if (!res.ok) {
     alerta(data.error || 'Error al buscar productos', 'danger');
     return [];
-  }
-
-  // Si es código exacto y hay coincidencia única, agregar directo (flujo escáner)
-  if (agregarSiUnico && data.length === 1) {
-    const p = data[0];
-    const esCodigoExacto = /^\d+$/.test(q) && Number(q) === Number(p.id);
-    const unicoPorNombre = data.length === 1 && q.length >= 2;
-    if (esCodigoExacto || unicoPorNombre) {
-      ocultarResultadosBusqueda();
-      intentarAgregarProducto(p);
-      return data;
-    }
   }
 
   mostrarResultadosBusqueda(data);
@@ -305,9 +293,12 @@ function renderCliente() {
     boxBusqueda.classList.remove('d-none');
     if (badge) {
       badge.className = 'badge text-bg-light border';
-      badge.textContent = 'Consumidor final';
+      badge.textContent = 'Sin cliente';
     }
   }
+
+  const btnCobrar = document.getElementById('btnCobrar');
+  if (btnCobrar) btnCobrar.disabled = !clienteSeleccionado;
 }
 
 function cambiarCliente() {
@@ -414,17 +405,19 @@ function quitarCliente() {
 
 // ===================== COBRO / FACTURA =====================
 async function cobrar() {
+  if (!clienteSeleccionado) return alerta('Selecciona o registra un cliente antes de cobrar.', 'warning');
   if (!carrito.length) return alerta('El carrito está vacío. Agrega productos antes de cobrar.', 'warning');
 
   // Confirmación simple
   const total = carrito.reduce((acc, it) => acc + (it.precio * it.cantidad), 0);
   const metodoPago = document.getElementById('metodoPago').value;
-  const clienteTxt = clienteSeleccionado ? `Cliente DNI ${clienteSeleccionado.DNI}` : 'Consumidor final';
+  const nombreCliente = nombreCompletoCliente(clienteSeleccionado) || `DNI ${clienteSeleccionado.DNI}`;
+  const clienteTxt = `Cliente: ${nombreCliente} (DNI ${clienteSeleccionado.DNI})`;
   const ok = confirm(`Confirmar venta por ${formatoDinero(total)}\n${clienteTxt}\nMétodo: ${metodoPago}`);
   if (!ok) return;
 
   const payload = {
-    clienteDni: clienteSeleccionado ? clienteSeleccionado.DNI : null,
+    clienteDni: clienteSeleccionado.DNI,
     metodoPago,
     items: carrito.map((it) => ({ productoId: it.productoId, cantidad: it.cantidad })),
   };
@@ -477,8 +470,8 @@ function mostrarFactura(data) {
     document.getElementById('facturaCliente').textContent = nombre ? `${nombre} (DNI ${clienteDni})` : `DNI ${clienteDni}`;
     document.getElementById('facturaClienteDetalle').textContent = `Cliente registrado${tel}${dir}`;
   } else {
-    document.getElementById('facturaCliente').textContent = 'Consumidor final';
-    document.getElementById('facturaClienteDetalle').textContent = 'Sin cliente asociado';
+    document.getElementById('facturaCliente').textContent = `DNI ${clienteDni}`;
+    document.getElementById('facturaClienteDetalle').textContent = 'Cliente registrado';
   }
 
   const tbody = document.getElementById('facturaItems');
@@ -512,18 +505,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Búsqueda / escáner
   const inputBusqueda = document.getElementById('inputBusquedaProducto');
-  const btnBuscar = document.getElementById('btnBuscarProducto');
   const btnLimpiar = document.getElementById('btnLimpiarBusqueda');
-  const btnCerrarResultados = document.getElementById('btnCerrarResultados');
 
-  btnBuscar.addEventListener('click', () => buscarProductos(true));
   btnLimpiar.addEventListener('click', limpiarBusqueda);
-  btnCerrarResultados.addEventListener('click', ocultarResultadosBusqueda);
 
   inputBusqueda.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      buscarProductos(true);
+      buscarProductos();
     }
     if (e.key === 'Escape') {
       ocultarResultadosBusqueda();
@@ -536,10 +525,7 @@ document.addEventListener('DOMContentLoaded', () => {
     clearTimeout(debounceTimer);
     const val = inputBusqueda.value.trim();
     if (!val) { ocultarResultadosBusqueda(); return; }
-    debounceTimer = setTimeout(() => {
-      // Solo mostrar sugerencias; no agregar automático al escribir
-      buscarProductos(false);
-    }, 250);
+    debounceTimer = setTimeout(() => buscarProductos(), 250);
   });
 
   // Cliente

@@ -780,6 +780,9 @@ app.post('/api/caja/ventas', exigirLogin, async (req, res) => {
   const metodo = String(metodoPago || 'Efectivo').trim() || 'Efectivo';
   const dni = clienteDni ? String(clienteDni).trim() : null;
 
+  if (!dni) {
+    return res.status(400).json({ error: 'Debes seleccionar un cliente registrado por cédula/DNI para poder cobrar.' });
+  }
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'El carrito está vacío' });
   }

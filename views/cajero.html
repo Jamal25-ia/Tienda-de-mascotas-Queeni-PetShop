@@ -138,11 +138,7 @@
                     placeholder="Ej. 1001 o Alimento Gato..."
                     autocomplete="off"
                   />
-                  <button class="btn btn-pet-primary px-4" type="button" id="btnBuscarProducto">
-                    <i class="bi bi-plus-lg me-1"></i> Agregar
-                  </button>
                 </div>
-                <div class="form-text">Tip: presiona <kbd>Enter</kbd> para buscar/agregar rápidamente.</div>
               </div>
               <div class="col-md-3">
                 <label class="form-label small fw-semibold text-secondary d-none d-md-block">&nbsp;</label>
@@ -154,9 +150,8 @@
 
             <!-- Resultados de búsqueda -->
             <div id="resultadosBusqueda" class="mt-3 d-none">
-              <div class="d-flex justify-content-between align-items-center mb-2">
+              <div class="mb-2">
                 <span class="small fw-semibold text-secondary">Resultados</span>
-                <button type="button" class="btn btn-sm btn-link text-muted p-0 text-decoration-none" id="btnCerrarResultados">Cerrar</button>
               </div>
               <div class="list-group" id="listaResultadosBusqueda"></div>
             </div>
@@ -207,7 +202,7 @@
             <span class="d-flex align-items-center gap-2">
               <i class="bi bi-person-vcard text-warning"></i> Cliente
             </span>
-            <span class="badge text-bg-light border" id="clienteEstadoBadge">Consumidor final</span>
+            <span class="badge text-bg-light border" id="clienteEstadoBadge">Sin cliente</span>
           </div>
           <div class="card-body p-4">
             <!-- Estado: SIN cliente seleccionado (buscador visible) -->
@@ -224,10 +219,10 @@
 
               <div class="cliente-pill mb-3" id="clienteNoSeleccionadoBox">
                 <div class="d-flex align-items-start gap-2">
-                  <i class="bi bi-info-circle text-muted mt-1"></i>
+                  <i class="bi bi-exclamation-circle text-warning mt-1"></i>
                   <div>
-                    <div class="fw-semibold text-dark">Consumidor final</div>
-                    <div class="small text-muted">No hay cliente asociado. Puedes continuar o registrar uno.</div>
+                    <div class="fw-semibold text-dark">Cliente obligatorio</div>
+                    <div class="small text-muted">Selecciona un cliente por cédula o regístralo para poder cobrar.</div>
                   </div>
                 </div>
               </div>
@@ -304,16 +299,13 @@
             </div>
 
             <div class="d-grid gap-2">
-              <button class="btn btn-pet-primary btn-lg" type="button" id="btnCobrar">
+              <button class="btn btn-pet-primary btn-lg" type="button" id="btnCobrar" disabled>
                 <i class="bi bi-cash-coin me-1"></i> Cobrar y generar factura
               </button>
               <button class="btn btn-outline-secondary" type="button" id="btnVerFactura" disabled>
                 <i class="bi bi-file-earmark-text me-1"></i> Ver última factura
               </button>
             </div>
-            <p class="small text-muted mt-3 mb-0">
-              <i class="bi bi-shield-check me-1"></i> La venta bloquea lotes vencidos y descuenta stock automáticamente con regla FEFO (primero el lote vigente que vence más pronto).
-            </p>
           </div>
         </div>
       </div>
@@ -431,7 +423,7 @@
             <div class="col-md-6">
               <div class="border rounded-3 p-3 h-100 bg-light-subtle">
                 <div class="small text-muted fw-semibold text-uppercase mb-2" style="letter-spacing:.4px;">Cliente</div>
-                <div class="fw-semibold" id="facturaCliente">Consumidor final</div>
+                <div class="fw-semibold" id="facturaCliente">—</div>
                 <div class="small text-muted" id="facturaClienteDetalle">—</div>
                 <div class="small text-muted mt-1">Pago: <span class="fw-semibold text-dark" id="facturaMetodo">—</span></div>
               </div>
