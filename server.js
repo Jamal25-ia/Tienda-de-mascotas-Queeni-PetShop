@@ -3,15 +3,87 @@ require('dotenv').config();
 const express = require('express');
 const session = require('express-session');
 const bcrypt = require('bcrypt');
+const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const LOG_PATH = path.join(__dirname, 'Log.txt');
+const MAX_INTENTOS_LOGIN = 3;
+const MINUTOS_BLOQUEO_LOGIN = 5;
+const intentosLoginPorIp = new Map();
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
+
+function obtenerIp(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  const ipRaw =
+    (typeof forwarded === 'string' && forwarded.split(',')[0].trim()) ||
+    req.ip ||
+    req.socket?.remoteAddress ||
+    'IP_DESCONOCIDA';
+  return String(ipRaw).replace('::ffff:', '');
+}
+
+function formatearFechaHora(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+function registrarLog(ip, mensaje) {
+  const linea = `[${formatearFechaHora()}] [IP: ${ip}] ${mensaje}\n`;
+  try {
+    fs.appendFileSync(LOG_PATH, linea, 'utf8');
+  } catch (err) {
+    console.error('Error al escribir en Log.txt:', err);
+  }
+}
+
+function obtenerEstadoLoginIp(ip) {
+  const ahora = Date.now();
+  const estado = intentosLoginPorIp.get(ip);
+  if (!estado) return { bloqueado: false, intentos: 0, msRestantes: 0 };
+
+  if (estado.bloqueadoHasta && estado.bloqueadoHasta > ahora) {
+    return {
+      bloqueado: true,
+      intentos: estado.intentos,
+      bloqueadoHasta: estado.bloqueadoHasta,
+      msRestantes: estado.bloqueadoHasta - ahora,
+    };
+  }
+
+  if (estado.bloqueadoHasta && estado.bloqueadoHasta <= ahora) {
+    intentosLoginPorIp.delete(ip);
+  }
+
+  return { bloqueado: false, intentos: 0, msRestantes: 0 };
+}
+
+function registrarFalloLogin(ip) {
+  const ahora = Date.now();
+  const actual = intentosLoginPorIp.get(ip);
+  const estado =
+    actual && (!actual.bloqueadoHasta || actual.bloqueadoHasta > ahora)
+      ? actual
+      : { intentos: 0, bloqueadoHasta: null };
+
+  estado.intentos += 1;
+
+  if (estado.intentos >= MAX_INTENTOS_LOGIN) {
+    estado.bloqueadoHasta = ahora + MINUTOS_BLOQUEO_LOGIN * 60 * 1000;
+  }
+
+  intentosLoginPorIp.set(ip, estado);
+  return estado;
+}
+
+function limpiarIntentosLogin(ip) {
+  intentosLoginPorIp.delete(ip);
+}
 
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
@@ -23,6 +95,22 @@ app.use(
     saveUninitialized: false,
   })
 );
+
+app.use((req, res, next) => {
+  const inicio = Date.now();
+  res.on('finish', () => {
+    const ip = obtenerIp(req);
+    const ruta = req.originalUrl || req.url;
+
+    // Evita llenar el log con archivos estáticos
+    if (/\.(css|js|png|jpg|jpeg|svg|ico|webp|map)(\?|$)/i.test(ruta)) return;
+
+    const usuario = req.session?.usuario?.correo || 'No logeado';
+    const ms = Date.now() - inicio;
+    registrarLog(ip, `${req.method} ${ruta} -> ${res.statusCode} (${ms}ms) usuario=${usuario}`);
+  });
+  next();
+});
 
 // Middleware para proteger rutas según rol
 function exigirLogin(req, res, next) {
@@ -44,6 +132,18 @@ function exigirAdmin(req, res, next) {
 
 // Mostrar login
 app.get('/login', (req, res) => {
+  const ip = obtenerIp(req);
+  const estado = obtenerEstadoLoginIp(ip);
+
+  if (estado.bloqueado) {
+    const minutosRestantes = Math.max(1, Math.ceil(estado.msRestantes / 60000));
+    registrarLog(ip, `Intento de acceso a /login bloqueado (${minutosRestantes} min restantes)`);
+    return res
+      .status(429)
+      .send(`Demasiados intentos fallidos. IP bloqueada temporalmente. Intenta de nuevo en ${minutosRestantes} minuto(s).`);
+  }
+
+  registrarLog(ip, 'Acceso a pantalla de login');
   res.sendFile(path.join(__dirname, 'views', 'login.html'));
 });
 
@@ -52,19 +152,50 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Procesar login
 app.post('/login', async (req, res) => {
   const { correo, pass } = req.body;
+  const ip = obtenerIp(req);
+  const correoNormalizado = String(correo || '').trim().toLowerCase();
+  const estadoInicial = obtenerEstadoLoginIp(ip);
+
+  if (estadoInicial.bloqueado) {
+    const minutosRestantes = Math.max(1, Math.ceil(estadoInicial.msRestantes / 60000));
+    registrarLog(ip, `Login bloqueado por exceso de intentos (correo=${correoNormalizado || 'vacío'})`);
+    return res
+      .status(429)
+      .send(`Demasiados intentos fallidos. IP bloqueada temporalmente. Intenta de nuevo en ${minutosRestantes} minuto(s).`);
+  }
 
   try {
     const result = await pool.query(
       'SELECT id, "Nombre", "Correo", "Pass", "RolAdmin" FROM public."Usuarios" WHERE "Correo" = $1',
-      [correo]
+      [correoNormalizado]
     );
 
     const user = result.rows[0];
-    const claveValida = user ? await bcrypt.compare(pass, user.Pass) : false;
+    const claveValida = user ? await bcrypt.compare(pass || '', user.Pass) : false;
 
     if (!user || !claveValida) {
-      return res.redirect('/login?error=1');
+      const estadoFallo = registrarFalloLogin(ip);
+      const restantes = Math.max(0, MAX_INTENTOS_LOGIN - estadoFallo.intentos);
+
+      if (estadoFallo.bloqueadoHasta && estadoFallo.bloqueadoHasta > Date.now()) {
+        registrarLog(
+          ip,
+          `Login fallido (correo=${correoNormalizado || 'vacío'}). IP bloqueada por ${MINUTOS_BLOQUEO_LOGIN} minutos`
+        );
+        return res
+          .status(429)
+          .send(`Demasiados intentos fallidos. IP bloqueada por ${MINUTOS_BLOQUEO_LOGIN} minutos.`);
+      }
+
+      registrarLog(
+        ip,
+        `Login fallido (correo=${correoNormalizado || 'vacío'}). Intento ${estadoFallo.intentos}/${MAX_INTENTOS_LOGIN}`
+      );
+      return res.redirect(`/login?error=1&restantes=${restantes}`);
     }
+
+    limpiarIntentosLogin(ip);
+    registrarLog(ip, `Login exitoso (correo=${correoNormalizado}, rol=${Number(user.RolAdmin) === 1 ? 'admin' : 'cajero'})`);
 
     req.session.usuario = {
       id: user.id,
@@ -79,6 +210,7 @@ app.post('/login', async (req, res) => {
     return res.redirect('/caja');
   } catch (err) {
     console.error(err);
+    registrarLog(ip, `Error en login (correo=${correoNormalizado || 'vacío'}): ${err.message}`);
     return res.status(500).send('Error en el servidor');
   }
 });
@@ -478,7 +610,10 @@ app.get('/caja', exigirLogin, (req, res) => {
 
 // Cerrar sesión
 app.post('/logout', (req, res) => {
+  const ip = obtenerIp(req);
+  const correo = req.session?.usuario?.correo || 'No logeado';
   req.session.destroy(() => {
+    registrarLog(ip, `Logout (correo=${correo})`);
     res.redirect('/login');
   });
 });
@@ -489,4 +624,5 @@ app.get('/', (req, res) => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Servidor corriendo en http://0.0.0.0:${PORT}`);
+  registrarLog('SERVIDOR', `Servidor iniciado en http://0.0.0.0:${PORT}`);
 });

@@ -79,7 +79,7 @@
 
             <div id="alertaError" class="alert alert-danger d-none py-2 px-3 small rounded-3 d-flex align-items-center gap-2" role="alert">
               <i class="bi bi-exclamation-circle-fill"></i>
-              <span>Correo o contraseña incorrectos.</span>
+              <span id="alertaErrorTexto">Correo o contraseña incorrectos.</span>
             </div>
 
             <form action="/login" method="POST">
@@ -115,6 +115,15 @@
   <script>
     const params = new URLSearchParams(window.location.search);
     if (params.get('error') === '1') {
+      const restantes = Number(params.get('restantes'));
+      const texto = document.getElementById('alertaErrorTexto');
+      if (!Number.isNaN(restantes) && restantes > 0) {
+        texto.textContent = `Correo o contraseña incorrectos. Te quedan ${restantes} intento(s) antes del bloqueo temporal.`;
+      } else if (!Number.isNaN(restantes) && restantes === 0) {
+        texto.textContent = 'Correo o contraseña incorrectos. El próximo fallo bloqueará esta IP temporalmente.';
+      } else {
+        texto.textContent = 'Correo o contraseña incorrectos.';
+      }
       document.getElementById('alertaError').classList.remove('d-none');
     }
   </script>
