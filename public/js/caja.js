@@ -4,6 +4,9 @@ let ultimaFactura = null;
 let modalClienteInstance = null;
 let modalVencidoInstance = null;
 let modalFacturaInstance = null;
+let modalConfirmarInstance = null;
+let modalClienteNoEncontradoInstance = null;
+let dniPendienteRegistro = null;
 
 function getModalCliente() {
   if (!modalClienteInstance) modalClienteInstance = new bootstrap.Modal(document.getElementById('modalCliente'));
@@ -16,6 +19,14 @@ function getModalVencido() {
 function getModalFactura() {
   if (!modalFacturaInstance) modalFacturaInstance = new bootstrap.Modal(document.getElementById('modalFactura'));
   return modalFacturaInstance;
+}
+function getModalConfirmar() {
+  if (!modalConfirmarInstance) modalConfirmarInstance = new bootstrap.Modal(document.getElementById('modalConfirmarCompra'));
+  return modalConfirmarInstance;
+}
+function getModalClienteNoEncontrado() {
+  if (!modalClienteNoEncontradoInstance) modalClienteNoEncontradoInstance = new bootstrap.Modal(document.getElementById('modalClienteNoEncontrado'));
+  return modalClienteNoEncontradoInstance;
 }
 
 function formatoDinero(valor) {
@@ -322,9 +333,9 @@ async function buscarClientePorDni() {
   if (res.status === 404) {
     clienteSeleccionado = null;
     renderCliente();
-    if (confirm(`No existe un cliente con DNI ${dni}. ¿Deseas registrarlo?`)) {
-      abrirModalCliente('crear', { dni });
-    }
+    dniPendienteRegistro = dni;
+    document.getElementById('dniNoEncontrado').textContent = dni;
+    getModalClienteNoEncontrado().show();
     return;
   }
   if (!res.ok) return alerta(data.error || 'Error al buscar cliente', 'danger');
@@ -404,18 +415,25 @@ function quitarCliente() {
 }
 
 // ===================== COBRO / FACTURA =====================
-async function cobrar() {
+function cobrar() {
   if (!clienteSeleccionado) return alerta('Selecciona o registra un cliente antes de cobrar.', 'warning');
   if (!carrito.length) return alerta('El carrito está vacío. Agrega productos antes de cobrar.', 'warning');
 
-  // Confirmación simple
   const total = carrito.reduce((acc, it) => acc + (it.precio * it.cantidad), 0);
   const metodoPago = document.getElementById('metodoPago').value;
   const nombreCliente = nombreCompletoCliente(clienteSeleccionado) || `DNI ${clienteSeleccionado.DNI}`;
-  const clienteTxt = `Cliente: ${nombreCliente} (DNI ${clienteSeleccionado.DNI})`;
-  const ok = confirm(`Confirmar venta por ${formatoDinero(total)}\n${clienteTxt}\nMétodo: ${metodoPago}`);
-  if (!ok) return;
+  const items = carrito.reduce((acc, it) => acc + it.cantidad, 0);
 
+  document.getElementById('confirmarTotal').textContent = formatoDinero(total);
+  document.getElementById('confirmarCliente').textContent = `${nombreCliente} (DNI ${clienteSeleccionado.DNI})`;
+  document.getElementById('confirmarProductos').textContent = `${carrito.length} producto(s) · ${items} unidad(es)`;
+  document.getElementById('confirmarMetodo').textContent = metodoPago;
+
+  getModalConfirmar().show();
+}
+
+async function registrarVenta() {
+  const metodoPago = document.getElementById('metodoPago').value;
   const payload = {
     clienteDni: clienteSeleccionado.DNI,
     metodoPago,
@@ -448,6 +466,12 @@ async function cobrar() {
   // Reset de carrito (mantener cliente seleccionado para agilizar compras consecutivas)
   carrito = [];
   renderCarrito();
+}
+
+function confirmarCompra() {
+  const modalEl = document.getElementById('modalConfirmarCompra');
+  modalEl.addEventListener('hidden.bs.modal', () => registrarVenta(), { once: true });
+  getModalConfirmar().hide();
 }
 
 function mostrarFactura(data) {
@@ -531,6 +555,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   document.getElementById('btnNuevoCliente').addEventListener('click', () => abrirModalCliente('crear'));
+  document.getElementById('btnRegistrarClienteNoEncontrado').addEventListener('click', () => {
+    const dni = dniPendienteRegistro;
+    const modalEl = document.getElementById('modalClienteNoEncontrado');
+    modalEl.addEventListener('hidden.bs.modal', () => {
+      if (dni) abrirModalCliente('crear', { dni });
+    }, { once: true });
+    getModalClienteNoEncontrado().hide();
+  });
   document.getElementById('btnEditarCliente').addEventListener('click', () => {
     if (!clienteSeleccionado) return alerta('Primero selecciona un cliente.', 'warning');
     abrirModalCliente('editar');
@@ -542,6 +574,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Cobro / factura
   document.getElementById('btnCobrar').addEventListener('click', cobrar);
+  document.getElementById('btnConfirmarCompra').addEventListener('click', confirmarCompra);
   document.getElementById('btnVerFactura').addEventListener('click', verUltimaFactura);
 
   // Exponer funciones usadas por onclick inline
