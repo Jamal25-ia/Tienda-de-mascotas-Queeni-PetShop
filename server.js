@@ -105,8 +105,39 @@ app.use(
     secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: 'lax',
+      // secure: true, // activar solo cuando uses HTTPS
+    },
   })
 );
+
+// Protección básica CSRF: bloquea cambios de estado desde otro origen.
+app.use((req, res, next) => {
+  const metodo = req.method.toUpperCase();
+  if (!['POST', 'PUT', 'DELETE', 'PATCH'].includes(metodo)) return next();
+
+  const origin = req.get('origin');
+  if (!origin) return next(); // permite clientes no-navegador (curl, etc.)
+
+  let originHost = '';
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    originHost = '';
+  }
+
+  const hostPermitido = req.get('host');
+  if (!originHost || originHost !== hostPermitido) {
+    if ((req.originalUrl || '').startsWith('/api/')) {
+      return res.status(403).json({ error: 'Solicitud bloqueada por validación de origen.' });
+    }
+    return res.status(403).send('Solicitud bloqueada por validación de origen.');
+  }
+
+  return next();
+});
 
 app.use((req, res, next) => {
   const inicio = Date.now();
