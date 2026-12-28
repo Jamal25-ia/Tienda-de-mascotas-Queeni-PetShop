@@ -98,38 +98,117 @@ function abrirModalEditar(productoId) {
   modalEditarInstance.show();
 }
 
-function renderOpcionesProducto(filtro = '') {
-  const select = document.getElementById('productoId');
-  if (!select) return;
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
+}
 
-  const valorActual = select.value;
-  const termino = filtro.trim().toLowerCase();
-  const productos = inventarioCache.filter((p) => {
-    if (!termino) return true;
+function filtrarProductosInventario(query) {
+  const termino = String(query || '').trim().toLowerCase();
+  if (!termino) return [];
+  return inventarioCache.filter((p) => {
     const nombre = String(p.Nombre || '').toLowerCase();
     const id = String(p.id);
     return nombre.includes(termino) || id.includes(termino);
-  });
+  }).slice(0, 20);
+}
 
-  select.innerHTML = '<option value="">Selecciona un producto...</option>';
-  productos.forEach((p) => {
-    const opt = document.createElement('option');
-    opt.value = p.id;
-    opt.textContent = `#${p.id} - ${p.Nombre}`;
-    select.appendChild(opt);
-  });
+function ocultarResultadosBusquedaLote() {
+  const cont = document.getElementById('resultadosBusquedaLote');
+  const lista = document.getElementById('listaResultadosBusquedaLote');
+  if (cont) cont.classList.add('d-none');
+  if (lista) lista.innerHTML = '';
+}
 
-  if (valorActual && productos.some((p) => String(p.id) === String(valorActual))) {
-    select.value = valorActual;
-  } else if (productos.length === 1 && termino) {
-    select.value = String(productos[0].id);
-  } else if (productos.length === 0 && termino) {
-    const opt = document.createElement('option');
-    opt.value = '';
-    opt.textContent = 'No hay productos que coincidan';
-    opt.disabled = true;
-    select.appendChild(opt);
+function renderResultadosBusquedaLote(query) {
+  const cont = document.getElementById('resultadosBusquedaLote');
+  const lista = document.getElementById('listaResultadosBusquedaLote');
+  if (!cont || !lista) return;
+
+  const termino = String(query || '').trim();
+  if (!termino) {
+    ocultarResultadosBusquedaLote();
+    return;
   }
+
+  const productos = filtrarProductosInventario(termino);
+  if (!productos.length) {
+    lista.innerHTML = `<div class="list-group-item text-muted">No se encontraron productos.</div>`;
+    cont.classList.remove('d-none');
+    return;
+  }
+
+  lista.innerHTML = productos.map((p) => {
+    const stock = Number(p.stock_vigente || 0);
+    const badge = stock > 0
+      ? `<span class="badge text-bg-success">Stock: ${stock}</span>`
+      : `<span class="badge text-bg-secondary">Sin stock vigente</span>`;
+    return `
+      <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2" onclick="seleccionarProductoLote(${p.id})">
+        <div class="me-auto text-start">
+          <div class="fw-semibold">#${p.id} · ${escapeHtml(p.Nombre)}</div>
+          <div class="small text-muted">$${Number(p.Precio_Individual || 0).toFixed(2)} · ${badge}</div>
+        </div>
+        <span class="btn btn-sm btn-outline-primary">Seleccionar</span>
+      </button>
+    `;
+  }).join('');
+  cont.classList.remove('d-none');
+}
+
+function renderProductoLoteSeleccionado() {
+  const id = Number(document.getElementById('productoId')?.value);
+  const producto = inventarioCache.find((p) => Number(p.id) === id);
+  const boxBusqueda = document.getElementById('productoLoteBusquedaBox');
+  const boxSel = document.getElementById('productoLoteSeleccionadoBox');
+
+  if (!producto) {
+    if (document.getElementById('productoId')) document.getElementById('productoId').value = '';
+    boxBusqueda?.classList.remove('d-none');
+    boxSel?.classList.add('d-none');
+    return;
+  }
+
+  document.getElementById('productoLoteNombre').textContent = `#${producto.id} · ${producto.Nombre}`;
+  document.getElementById('productoLoteDetalle').textContent = `Precio: $${Number(producto.Precio_Individual || 0).toFixed(2)} · Stock vigente: ${Number(producto.stock_vigente || 0)}`;
+  boxBusqueda?.classList.add('d-none');
+  boxSel?.classList.remove('d-none');
+}
+
+function seleccionarProductoLote(productoId) {
+  const producto = inventarioCache.find((p) => Number(p.id) === Number(productoId));
+  if (!producto) return;
+  document.getElementById('productoId').value = String(producto.id);
+  const input = document.getElementById('buscadorProductoLote');
+  if (input) input.value = '';
+  ocultarResultadosBusquedaLote();
+  renderProductoLoteSeleccionado();
+}
+
+function cambiarProductoLote() {
+  const actualId = document.getElementById('productoId')?.value || '';
+  document.getElementById('productoId').value = '';
+  renderProductoLoteSeleccionado();
+  const input = document.getElementById('buscadorProductoLote');
+  if (input) {
+    // Si había uno seleccionado, dejamos el campo listo para buscar otro
+    input.value = '';
+    input.focus();
+  }
+  ocultarResultadosBusquedaLote();
+  // actualId intentionally unused (we just clear selection)
+  void actualId;
+}
+
+function limpiarBusquedaProductoLote() {
+  const input = document.getElementById('buscadorProductoLote');
+  if (input) input.value = '';
+  ocultarResultadosBusquedaLote();
+  if (input) input.focus();
 }
 
 function renderTablaProductos(filtro = '') {
@@ -194,8 +273,18 @@ async function cargarInventario() {
   const data = await res.json();
   inventarioCache = data;
 
+  // Si el producto seleccionado ya no existe, limpiar selección
+  const idSel = Number(document.getElementById('productoId')?.value);
+  if (idSel && !inventarioCache.some((p) => Number(p.id) === idSel)) {
+    document.getElementById('productoId').value = '';
+  }
+  renderProductoLoteSeleccionado();
   const buscadorProducto = document.getElementById('buscadorProductoLote');
-  renderOpcionesProducto(buscadorProducto ? buscadorProducto.value : '');
+  if (buscadorProducto && buscadorProducto.value.trim()) {
+    renderResultadosBusquedaLote(buscadorProducto.value);
+  } else {
+    ocultarResultadosBusquedaLote();
+  }
 
   const buscadorTabla = document.getElementById('buscadorProductos');
   renderTablaProductos(buscadorTabla ? buscadorTabla.value : '');
@@ -284,11 +373,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // Agregar lote
   document.getElementById('formLote').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const productoId = document.getElementById('productoId').value;
+    if (!productoId) return alerta('Selecciona un producto antes de guardar el lote.', 'warning');
+
     const res = await fetchConPata('/api/lotes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        productoId: document.getElementById('productoId').value,
+        productoId,
         cantidad: document.getElementById('cantidad').value,
         fechaVencimiento: document.getElementById('fechaVencimiento').value,
       }),
@@ -296,8 +388,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const data = await res.json();
     if (!res.ok) return alerta(data.error || 'Error al agregar lote', 'danger');
     e.target.reset();
+    document.getElementById('productoId').value = '';
     document.getElementById('fechaVencimiento').disabled = false;
     document.getElementById('fechaVencimiento').required = true;
+    ocultarResultadosBusquedaLote();
+    renderProductoLoteSeleccionado();
     alerta('Lote agregado.');
     cargarInventario();
   });
@@ -311,11 +406,25 @@ document.addEventListener('DOMContentLoaded', () => {
     if (chkNoVence.checked) inputFecha.value = '';
   });
 
-  // Buscador de producto para crear lote
+  // Buscador de producto para crear lote (mismo patrón visual que caja: escribir + resultados)
   const buscadorProductoLote = document.getElementById('buscadorProductoLote');
+  let debounceLote = null;
   buscadorProductoLote.addEventListener('input', (e) => {
-    renderOpcionesProducto(e.target.value);
+    clearTimeout(debounceLote);
+    const val = e.target.value;
+    if (!String(val || '').trim()) { ocultarResultadosBusquedaLote(); return; }
+    debounceLote = setTimeout(() => renderResultadosBusquedaLote(val), 200);
   });
+  buscadorProductoLote.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault(); // evita submit del form; solo refresca resultados
+      renderResultadosBusquedaLote(buscadorProductoLote.value);
+    }
+    if (e.key === 'Escape') ocultarResultadosBusquedaLote();
+  });
+
+  document.getElementById('btnLimpiarBusquedaLote').addEventListener('click', limpiarBusquedaProductoLote);
+  document.getElementById('btnCambiarProductoLote').addEventListener('click', cambiarProductoLote);
 
   // Buscador de la tabla de productos/lotes
   const buscadorProductos = document.getElementById('buscadorProductos');
@@ -326,3 +435,4 @@ document.addEventListener('DOMContentLoaded', () => {
   // Carga inicial
   cargarInventario();
 });
+window.seleccionarProductoLote = seleccionarProductoLote;

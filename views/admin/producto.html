@@ -98,11 +98,37 @@
             <form id="formLote">
               <div class="mb-3">
                 <label class="form-label small fw-semibold text-secondary">Producto</label>
-                <input type="text" class="form-control mb-2" id="buscadorProductoLote" placeholder="Buscar producto por nombre o código..." />
-                <select class="form-select" id="productoId" required>
-                  <option value="">Selecciona un producto...</option>
-                </select>
-                <div class="form-text">Escribe para filtrar la lista y luego selecciona el producto.</div>
+                <input type="hidden" id="productoId" />
+                <div id="productoLoteBusquedaBox">
+                  <div class="input-group mb-2">
+                    <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+                    <input type="text" class="form-control" id="buscadorProductoLote" placeholder="Buscar producto por nombre o código..." autocomplete="off" />
+                    <button class="btn btn-outline-secondary" type="button" id="btnLimpiarBusquedaLote">Limpiar</button>
+                  </div>
+                  <div id="resultadosBusquedaLote" class="mt-2 d-none">
+                    <div class="mb-2">
+                      <span class="small fw-semibold text-secondary">Resultados</span>
+                    </div>
+                    <div class="list-group" id="listaResultadosBusquedaLote" style="max-height: 260px; overflow-y: auto;"></div>
+                  </div>
+                </div>
+
+                <div id="productoLoteSeleccionadoBox" class="cliente-pill mt-2 d-none">
+                  <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                      <div class="small text-muted fw-semibold text-uppercase" style="letter-spacing:.4px;">Producto seleccionado</div>
+                      <div class="fw-bold text-dark mt-1" id="productoLoteNombre">—</div>
+                      <div class="small text-muted" id="productoLoteDetalle">—</div>
+                    </div>
+                    <span class="badge text-bg-success rounded-pill">Seleccionado</span>
+                  </div>
+                  <div class="mt-3">
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btnCambiarProductoLote">
+                      <i class="bi bi-arrow-repeat me-1"></i> Cambiar
+                    </button>
+                  </div>
+                </div>
+                <div class="form-text">Busca y selecciona el producto al que le vas a agregar stock.</div>
               </div>
               <div class="row g-2 mb-3">
                 <div class="col-sm-6">

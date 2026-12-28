@@ -213,3 +213,10 @@ body {
   border-radius: 0 0 18px 18px;
   padding: 1rem 1.5rem;
 }
+/* Reusable selection pill (used in caja/admin) */
+.cliente-pill {
+  background: #fff7f1;
+  border: 1px solid #f2dccb;
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+}
