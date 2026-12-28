@@ -6,7 +6,7 @@ Sistema de caja y administración de la tienda. Node + Express, PostgreSQL y Boo
 
 ```
 npm install
-node seed.js     # crea los usuarios iniciales si no existen (ver seed.js)
+node seed.js     # crea los usuarios iniciales si no existen (credenciales de ejemplo, no reales; ver seed.js)
 node server.js   # por defecto en http://localhost:3000
 ```
 
@@ -91,7 +91,7 @@ CREATE TABLE public.Lote (
 ## Roles
 
 - **Admin** (`/admin`, `/admin/producto`, `/admin/gestion`): inventario, lotes, clientes, reportes y borrado de registros.
-- **Cajero** (`/caja`): ventas y alta/edición de clientes. No puede borrar ni modificar inventario.
+- **Cajero** (`/caja`): ventas, registrar clientes nuevos y editar sus datos. No puede borrar ni modificar inventario.
 
 ## Caja
 
@@ -107,7 +107,7 @@ CREATE TABLE public.Lote (
 - Si un producto solo tiene stock vencido, la venta se bloquea (aviso en caja y HTTP 409 en la API).
 - Un lote que llega a 0 se conserva como registro de recepción/vencimiento, no se borra.
 - Cada ítem de factura guarda `PrecioUnitario` y `NombreProducto` del momento de la venta. Si después cambias el precio o el nombre del producto, las facturas ya emitidas no se alteran y sus subtotales siguen cuadrando con `Factura."Monto"`. Es una redundancia a propósito: el catálogo tiene el valor vigente y la factura el valor histórico.
-- No se pueden eliminar productos ni clientes que tengan facturas (los bloquea la llave foránea); se editan o se da de alta el stock correspondiente.
+- No se pueden eliminar productos ni clientes que tengan facturas (los bloquea la llave foránea); se editan o se agrega el stock correspondiente.
 
 ## Reportes y logs
 
