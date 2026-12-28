@@ -544,6 +544,95 @@ app.delete('/api/clientes/:dni', exigirAdmin, async (req, res) => {
 // REPORTES: HISTORIAL Y VENTAS DEL DÍA
 // ==========================================
 
+// Estadísticas agregadas (zona horaria negocio). Rango máximo controlado.
+app.get('/api/reportes/estadisticas', exigirAdmin, async (req, res) => {
+  try {
+    const vista = String(req.query.vista || 'dias').trim(); // meses | dias | horas
+    const tz = 'America/Caracas';
+    let labels = [];
+    let totales = [];
+    let cantidades = [];
+    let titulo = '';
+
+    if (vista === 'meses') {
+      const anio = String(req.query.anio || '').trim();
+      const year = /^\d{4}$/.test(anio) ? anio : null;
+      const params = year ? [year] : [];
+      const whereYear = year ? `AND to_char(("Fecha" AT TIME ZONE '${tz}'), 'YYYY') = $1` : '';
+      const r = await pool.query(`
+        SELECT * FROM (
+          SELECT
+            to_char(date_trunc('month', "Fecha" AT TIME ZONE '${tz}'), 'YYYY-MM') AS periodo,
+            COALESCE(SUM("Monto"), 0) AS total,
+            COUNT(*) AS cantidad
+          FROM public."Factura"
+          WHERE 1=1 ${whereYear}
+          GROUP BY 1
+          ORDER BY 1 DESC
+          LIMIT 24
+        ) t
+        ORDER BY periodo ASC
+      `, params);
+      labels = r.rows.map(x => x.periodo);
+      totales = r.rows.map(x => Number(x.total));
+      cantidades = r.rows.map(x => Number(x.cantidad));
+      titulo = year ? `Ventas por mes (${year})` : 'Ventas por mes (últimos 24 meses)';
+    } else if (vista === 'horas') {
+      const dia = String(req.query.dia || '').trim();
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Caracas' });
+      const r = await pool.query(`
+        SELECT
+          EXTRACT(HOUR FROM ("Fecha" AT TIME ZONE '${tz}'))::int AS hora,
+          COALESCE(SUM("Monto"), 0) AS total,
+          COUNT(*) AS cantidad
+        FROM public."Factura"
+        WHERE ("Fecha" AT TIME ZONE '${tz}')::date = $1::date
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `, [day]);
+      const porHora = new Map(r.rows.map(x => [Number(x.hora), x]));
+      for (let h = 0; h < 24; h++) {
+        const row = porHora.get(h);
+        labels.push(String(h).padStart(2, '0') + ':00');
+        totales.push(Number(row?.total || 0));
+        cantidades.push(Number(row?.cantidad || 0));
+      }
+      titulo = `Ventas por hora (${day})`;
+      return res.json({ vista, titulo, labels, totales, cantidades, dia: day });
+    } else {
+      // dias (por defecto): requiere mes YYYY-MM
+      const mes = String(req.query.mes || '').trim();
+      const month = /^\d{4}-\d{2}$/.test(mes) ? mes : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Caracas' }).slice(0, 7);
+      const [y, m] = month.split('-').map(Number);
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const r = await pool.query(`
+        SELECT
+          EXTRACT(DAY FROM ("Fecha" AT TIME ZONE '${tz}'))::int AS dia,
+          COALESCE(SUM("Monto"), 0) AS total,
+          COUNT(*) AS cantidad
+        FROM public."Factura"
+        WHERE to_char(("Fecha" AT TIME ZONE '${tz}'), 'YYYY-MM') = $1
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `, [month]);
+      const porDia = new Map(r.rows.map(x => [Number(x.dia), x]));
+      for (let d = 1; d <= daysInMonth; d++) {
+        const row = porDia.get(d);
+        labels.push(String(d).padStart(2, '0'));
+        totales.push(Number(row?.total || 0));
+        cantidades.push(Number(row?.cantidad || 0));
+      }
+      titulo = `Ventas por día (${month})`;
+      return res.json({ vista: 'dias', titulo, labels, totales, cantidades, mes: month });
+    }
+
+    res.json({ vista, titulo, labels, totales, cantidades });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al generar estadísticas' });
+  }
+});
+
 app.get('/api/reportes/ventas', exigirAdmin, async (req, res) => {
   try {
     // 1. Resumen de ventas del día (ajustado a zona horaria local del negocio)
@@ -552,7 +641,7 @@ app.get('/api/reportes/ventas', exigirAdmin, async (req, res) => {
         COALESCE(SUM("Monto"), 0) AS total_ventas_hoy,
         COUNT(*) AS cantidad_facturas_hoy
       FROM public."Factura"
-      WHERE ("Fecha" AT TIME ZONE 'America/Guayaquil')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Guayaquil')::date
+      WHERE ("Fecha" AT TIME ZONE 'America/Caracas')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Caracas')::date
     `);
 
     // Desglose por método de pago del día
@@ -562,7 +651,7 @@ app.get('/api/reportes/ventas', exigirAdmin, async (req, res) => {
         COUNT(*) AS facturas,
         COALESCE(SUM("Monto"), 0) AS total
       FROM public."Factura"
-      WHERE ("Fecha" AT TIME ZONE 'America/Guayaquil')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Guayaquil')::date
+      WHERE ("Fecha" AT TIME ZONE 'America/Caracas')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Caracas')::date
       GROUP BY 1
       ORDER BY total DESC
     `);

@@ -97,6 +97,40 @@
       </div>
     </div>
 
+    <!-- ESTADÍSTICAS -->
+    <div class="card card-pet mb-4">
+      <div class="card-header card-header-pet d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="d-flex align-items-center gap-2">
+          <i class="bi bi-bar-chart-line text-primary"></i> Estadísticas de ventas
+        </span>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <select id="statsVista" class="form-select form-select-sm" style="width:auto; min-width: 170px;">
+            <option value="dias" selected>Por días (mes)</option>
+            <option value="meses">Por meses (año)</option>
+            <option value="horas">Por horas (día)</option>
+          </select>
+          <input type="month" id="statsMes" class="form-control form-control-sm" style="width:auto;" />
+          <input type="number" id="statsAnio" class="form-control form-control-sm d-none" style="width:110px;" min="2000" max="2100" placeholder="Año" />
+          <input type="date" id="statsDia" class="form-control form-control-sm d-none" style="width:auto;" />
+          <button class="btn btn-outline-secondary btn-sm rounded-pill px-3" id="btnCargarStats" type="button">
+            <i class="bi bi-arrow-clockwise me-1"></i> Actualizar
+          </button>
+        </div>
+      </div>
+      <div class="card-body p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <div class="fw-semibold text-dark" id="statsTitulo">Ventas por día</div>
+            <small class="text-muted" id="statsSubtitulo">Total del periodo: $0.00 · 0 ventas</small>
+          </div>
+          <div class="small text-muted" id="statsHint">Haz clic en una barra de día para ver ese día por horas.</div>
+        </div>
+        <div style="position: relative; height: 320px;">
+          <canvas id="chartVentas"></canvas>
+        </div>
+      </div>
+    </div>
+
     <!-- PESTAÑAS -->
     <ul class="nav nav-pills nav-pills-pet mb-3 gap-2" id="tabsGestion" role="tablist">
       <li class="nav-item" role="presentation">
@@ -223,6 +257,7 @@
   </div>
 
   <script src="/js/utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="/js/gestion.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>

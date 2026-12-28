@@ -1,6 +1,8 @@
 let facturasCache = [];
 let clientesCache = [];
 const getModalFactura = crearModalHelper('modalDetalleFactura');
+let chartVentas = null;
+let statsContexto = { vista: 'dias', mes: '', anio: '', dia: '' };
 
 function renderTablaFacturas(lista) {
   const tbody = document.getElementById('tbodyFacturas');
@@ -114,6 +116,129 @@ async function cargarReportes() {
   filtrarFacturas();
 }
 
+function setStatsControlesPorVista(vista) {
+  const mes = document.getElementById('statsMes');
+  const anio = document.getElementById('statsAnio');
+  const dia = document.getElementById('statsDia');
+  const hint = document.getElementById('statsHint');
+  mes.classList.toggle('d-none', vista !== 'dias');
+  anio.classList.toggle('d-none', vista !== 'meses');
+  dia.classList.toggle('d-none', vista !== 'horas');
+  if (vista === 'dias') hint.textContent = 'Haz clic en una barra de un día para ver ese día por horas.';
+  else if (vista === 'meses') hint.textContent = 'Puedes filtrar por año o dejarlo vacío para ver los últimos meses con ventas.';
+  else hint.textContent = 'Selecciona un día para ver las ventas distribuidas por hora.';
+}
+
+function obtenerParametrosStats() {
+  const vista = document.getElementById('statsVista').value;
+  const params = new URLSearchParams({ vista });
+  if (vista === 'meses') {
+    const anio = document.getElementById('statsAnio').value.trim();
+    if (anio) params.set('anio', anio);
+  } else if (vista === 'horas') {
+    const dia = document.getElementById('statsDia').value;
+    if (dia) params.set('dia', dia);
+  } else {
+    const mes = document.getElementById('statsMes').value;
+    if (mes) params.set('mes', mes);
+  }
+  return { vista, params };
+}
+
+function renderChartEstadisticas(data) {
+  const canvas = document.getElementById('chartVentas');
+  const ctx = canvas.getContext('2d');
+  const totalPeriodo = (data.totales || []).reduce((a, b) => a + Number(b || 0), 0);
+  const cantidadPeriodo = (data.cantidades || []).reduce((a, b) => a + Number(b || 0), 0);
+
+  document.getElementById('statsTitulo').textContent = data.titulo || 'Estadísticas';
+  document.getElementById('statsSubtitulo').textContent =
+    `Total del periodo: ${formatoDinero(totalPeriodo)} · ${cantidadPeriodo} venta(s)`;
+
+  statsContexto = {
+    vista: data.vista,
+    mes: data.mes || document.getElementById('statsMes').value || '',
+    anio: document.getElementById('statsAnio').value || '',
+    dia: data.dia || document.getElementById('statsDia').value || '',
+  };
+
+  if (chartVentas) chartVentas.destroy();
+
+  chartVentas = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.labels || [],
+      datasets: [
+        {
+          label: 'Ventas ($)',
+          data: (data.totales || []).map((v) => Number(v || 0)),
+          backgroundColor: 'rgba(255, 122, 61, 0.55)',
+          borderColor: 'rgba(255, 122, 61, 1)',
+          borderWidth: 1,
+          borderRadius: 6,
+          maxBarThickness: 48,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (ctxTip) => {
+              const i = ctxTip.dataIndex;
+              const total = Number((data.totales || [])[i] || 0);
+              const cant = Number((data.cantidades || [])[i] || 0);
+              return ` ${formatoDinero(total)} (${cant} venta${cant === 1 ? '' : 's'})`;
+            },
+          },
+        },
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: {
+            callback: (value) => '$' + Number(value).toFixed(0),
+          },
+        },
+        x: {
+          ticks: { maxRotation: 0, autoSkip: true },
+        },
+      },
+      onClick: (_evt, elements) => {
+        if (!elements.length) return;
+        if (statsContexto.vista !== 'dias') return;
+        const idx = elements[0].index;
+        const diaNum = String((data.labels || [])[idx] || '').padStart(2, '0');
+        const mes = statsContexto.mes || document.getElementById('statsMes').value;
+        if (!mes || !/^\d{2}$/.test(diaNum)) return;
+        const diaCompleto = `${mes}-${diaNum}`;
+        document.getElementById('statsVista').value = 'horas';
+        document.getElementById('statsDia').value = diaCompleto;
+        setStatsControlesPorVista('horas');
+        cargarEstadisticas();
+      },
+    },
+  });
+}
+
+async function cargarEstadisticas() {
+  const { params } = obtenerParametrosStats();
+  const res = await fetchConPata(`/api/reportes/estadisticas?${params.toString()}`);
+  const data = await res.json();
+  if (!res.ok) return alerta(data.error || 'Error al cargar estadísticas', 'danger');
+
+  // Sincronizar controles con lo que el servidor resolvió (defaults)
+  if (data.mes) document.getElementById('statsMes').value = data.mes;
+  if (data.dia) document.getElementById('statsDia').value = data.dia;
+  if (data.vista) document.getElementById('statsVista').value = data.vista;
+  setStatsControlesPorVista(data.vista || document.getElementById('statsVista').value);
+  renderChartEstadisticas(data);
+}
+
 function renderTablaClientes(lista) {
   const tbody = document.getElementById('tbodyClientes');
   if (!lista.length) {
@@ -177,8 +302,32 @@ async function eliminarCliente(dni) {
   cargarClientes();
 }
 
+function inicializarControlesEstadisticas() {
+  const hoy = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const yyyy = hoy.getFullYear();
+  const mm = pad(hoy.getMonth() + 1);
+  const dd = pad(hoy.getDate());
+  document.getElementById('statsMes').value = `${yyyy}-${mm}`;
+  document.getElementById('statsAnio').value = String(yyyy);
+  document.getElementById('statsDia').value = `${yyyy}-${mm}-${dd}`;
+  document.getElementById('statsVista').value = 'dias';
+  setStatsControlesPorVista('dias');
+
+  document.getElementById('statsVista').addEventListener('change', () => {
+    setStatsControlesPorVista(document.getElementById('statsVista').value);
+    cargarEstadisticas();
+  });
+  document.getElementById('statsMes').addEventListener('change', cargarEstadisticas);
+  document.getElementById('statsAnio').addEventListener('change', cargarEstadisticas);
+  document.getElementById('statsDia').addEventListener('change', cargarEstadisticas);
+  document.getElementById('btnCargarStats').addEventListener('click', cargarEstadisticas);
+}
+
 // Inicialización al cargar el DOM
 document.addEventListener('DOMContentLoaded', () => {
+  inicializarControlesEstadisticas();
   cargarReportes();
+  cargarEstadisticas();
   cargarClientes();
 });
