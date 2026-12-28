@@ -2,7 +2,7 @@
 
 Sistema de caja y administración de la tienda. Node + Express, PostgreSQL y Bootstrap.
 
-## Puesta en marcha
+## Ejecucion:
 
 ```
 npm install
@@ -12,7 +12,7 @@ node server.js   # por defecto en http://localhost:3000
 
 El archivo `.env` debe tener `DATABASE_URL` y `SESSION_SECRET` (y `PORT` si quieres otro puerto).
 
-## Base de datos
+## Base de datos:
 
 PostgreSQL, Base de datos:
 
