@@ -23,6 +23,71 @@ PostgreSQL, Base de datos:
 - `Factura`: cada venta (`Fecha`, `Monto`, `Metodo de Pago`, `Referencia`, `Cliente` → `clientes.DNI`, `UsuarioResponsable` → `Usuarios.id`).
 - `ItemFactura`: líneas de la factura (`id_factura` → `Factura.id`, `id_Item` → `Inventario.id`, `Cantidad`, `PrecioUnitario`, `NombreProducto`).
 
+<details>
+<summary><b>Spoiler: Ver esquema SQL de la base de datos</b></summary>
+
+```sql
+-- WARNING: This schema is for context only and is not meant to be run.
+-- Table order and constraints may not be valid for execution.
+
+CREATE TABLE public.Usuarios (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  Nombre text NOT NULL,
+  Correo text UNIQUE,
+  Pass text,
+  RolAdmin smallint,
+  CONSTRAINT Usuarios_pkey PRIMARY KEY (id)
+);
+CREATE TABLE public.clientes (
+  FechaRegistro timestamp with time zone NOT NULL DEFAULT now(),
+  DNI bigint NOT NULL,
+  Teléfono bigint,
+  Dirección text,
+  Nombres text,
+  Apellidos text,
+  CONSTRAINT clientes_pkey PRIMARY KEY (DNI)
+);
+CREATE TABLE public.Factura (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  Fecha timestamp with time zone NOT NULL DEFAULT now(),
+  Monto double precision,
+  Metodo de Pago text,
+  Cliente bigint,
+  UsuarioResponsable bigint,
+  Referencia text,
+  CONSTRAINT Factura_pkey PRIMARY KEY (id),
+  CONSTRAINT Factura_Cliente_fkey FOREIGN KEY (Cliente) REFERENCES public.clientes(DNI),
+  CONSTRAINT Factura_UsuarioResponsable_fkey FOREIGN KEY (UsuarioResponsable) REFERENCES public.Usuarios(id)
+);
+CREATE TABLE public.ItemFactura (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  id_factura bigint,
+  Cantidad bigint,
+  id_Item bigint,
+  PrecioUnitario double precision,
+  NombreProducto text,
+  CONSTRAINT ItemFactura_pkey PRIMARY KEY (id),
+  CONSTRAINT ItemFactura_id_Item_fkey FOREIGN KEY (id_Item) REFERENCES public.Inventario(id),
+  CONSTRAINT ItemFactura_id_factura_fkey FOREIGN KEY (id_factura) REFERENCES public.Factura(id)
+);
+CREATE TABLE public.Inventario (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  Nombre text NOT NULL,
+  Precio_Individual double precision,
+  CONSTRAINT Inventario_pkey PRIMARY KEY (id)
+);
+CREATE TABLE public.Lote (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  FechaVencimiento date,
+  Cantidad bigint,
+  Producto bigint,
+  CONSTRAINT Lote_pkey PRIMARY KEY (id),
+  CONSTRAINT Lote_Producto_fkey FOREIGN KEY (Producto) REFERENCES public.Inventario(id)
+);
+```
+
+</details>
+
 ## Roles
 
 - **Admin** (`/admin`, `/admin/producto`, `/admin/gestion`): inventario, lotes, clientes, reportes y borrado de registros.
