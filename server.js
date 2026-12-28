@@ -42,6 +42,18 @@ function registrarLog(ip, mensaje) {
   }
 }
 
+function registrarAccion(req, accion, detalle = {}) {
+  const ip = obtenerIp(req);
+  const usuario = req.session?.usuario?.correo || 'No logeado';
+  let detalleTexto = '';
+  try {
+    detalleTexto = Object.keys(detalle).length ? ` | detalle=${JSON.stringify(detalle)}` : '';
+  } catch {
+    detalleTexto = ' | detalle=[no serializable]';
+  }
+  registrarLog(ip, `${accion} | usuario=${usuario}${detalleTexto}`);
+}
+
 function obtenerEstadoLoginIp(ip) {
   const ahora = Date.now();
   const estado = intentosLoginPorIp.get(ip);
@@ -115,6 +127,7 @@ app.use((req, res, next) => {
 // Middleware para proteger rutas según rol
 function exigirLogin(req, res, next) {
   if (!req.session.usuario) {
+    if ((req.originalUrl || '').startsWith('/api/')) return res.status(401).json({ error: 'No autenticado' });
     return res.redirect('/login');
   }
   next();
@@ -122,9 +135,11 @@ function exigirLogin(req, res, next) {
 
 function exigirAdmin(req, res, next) {
   if (!req.session.usuario) {
+    if ((req.originalUrl || '').startsWith('/api/')) return res.status(401).json({ error: 'No autenticado' });
     return res.redirect('/login');
   }
   if (Number(req.session.usuario.rolAdmin) !== 1) {
+    if ((req.originalUrl || '').startsWith('/api/')) return res.status(403).json({ error: 'Solo el administrador puede realizar esta acción' });
     return res.redirect('/caja');
   }
   next();
@@ -257,6 +272,7 @@ app.put('/api/productos/:id', exigirAdmin, async (req, res) => {
       return res.status(404).json({ error: 'Producto no encontrado' });
     }
 
+    registrarAccion(req, 'PRODUCTO_EDITADO', { id, nombre: result.rows[0].Nombre, precio: Number(result.rows[0].Precio_Individual) });
     res.json(result.rows[0]);
   } catch (err) {
     console.error(err);
@@ -340,6 +356,7 @@ app.post('/api/lotes', exigirAdmin, async (req, res) => {
       [Number(productoId), cantNum, fechaLimpia]
     );
 
+    registrarAccion(req, 'LOTE_CREADO', { id: result.rows[0].id, productoId: Number(productoId), cantidad: cantNum, fechaVencimiento: fechaLimpia });
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error(err);
@@ -364,6 +381,7 @@ app.post('/api/productos', exigirAdmin, async (req, res) => {
       [nombre.trim(), precioNum]
     );
 
+    registrarAccion(req, 'PRODUCTO_CREADO', { id: result.rows[0].id, nombre: result.rows[0].Nombre, precio: Number(result.rows[0].Precio_Individual) });
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error(err);
@@ -389,6 +407,7 @@ app.delete('/api/productos/:id', exigirAdmin, async (req, res) => {
       return res.status(404).json({ error: 'Producto no encontrado' });
     }
 
+    registrarAccion(req, 'PRODUCTO_BORRADO', { id });
     res.json({ ok: true });
   } catch (err) {
     await client.query('ROLLBACK');
@@ -435,6 +454,7 @@ app.patch('/api/lotes/:id', exigirAdmin, async (req, res) => {
       return res.status(404).json({ error: 'Lote no encontrado' });
     }
 
+    registrarAccion(req, 'LOTE_ACTUALIZADO', { id, cantidad: Number(result.rows[0].Cantidad), fechaVencimiento: result.rows[0].FechaVencimiento });
     res.json(result.rows[0]);
   } catch (err) {
     console.error(err);
@@ -451,6 +471,7 @@ app.delete('/api/lotes/:id', exigirAdmin, async (req, res) => {
     if (del.rowCount === 0) {
       return res.status(404).json({ error: 'Lote no encontrado' });
     }
+    registrarAccion(req, 'LOTE_BORRADO', { id });
     res.json({ ok: true });
   } catch (err) {
     console.error(err);
@@ -505,6 +526,7 @@ app.delete('/api/clientes/:dni', exigirAdmin, async (req, res) => {
       return res.status(404).json({ error: 'Cliente no encontrado' });
     }
 
+    registrarAccion(req, 'CLIENTE_ELIMINADO', { dni });
     res.json({ ok: true, dni });
   } catch (err) {
     // Si tiene facturas asociadas en public."Factura"
@@ -524,13 +546,13 @@ app.delete('/api/clientes/:dni', exigirAdmin, async (req, res) => {
 
 app.get('/api/reportes/ventas', exigirAdmin, async (req, res) => {
   try {
-    // 1. Resumen de ventas del día (zona horaria del servidor/BD; ajusta AT TIME ZONE si lo requieres)
+    // 1. Resumen de ventas del día (ajustado a zona horaria local del negocio)
     const resumenHoyRes = await pool.query(`
       SELECT
         COALESCE(SUM("Monto"), 0) AS total_ventas_hoy,
         COUNT(*) AS cantidad_facturas_hoy
       FROM public."Factura"
-      WHERE "Fecha"::date = CURRENT_DATE
+      WHERE ("Fecha" AT TIME ZONE 'America/Guayaquil')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Guayaquil')::date
     `);
 
     // Desglose por método de pago del día
@@ -540,7 +562,7 @@ app.get('/api/reportes/ventas', exigirAdmin, async (req, res) => {
         COUNT(*) AS facturas,
         COALESCE(SUM("Monto"), 0) AS total
       FROM public."Factura"
-      WHERE "Fecha"::date = CURRENT_DATE
+      WHERE ("Fecha" AT TIME ZONE 'America/Guayaquil')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Guayaquil')::date
       GROUP BY 1
       ORDER BY total DESC
     `);
@@ -610,6 +632,15 @@ app.get('/api/reportes/ventas', exigirAdmin, async (req, res) => {
 //----------------------------------------CAJERo
 app.get('/caja', exigirLogin, (req, res) => {
   res.sendFile(path.join(__dirname, 'views', 'cajero.html'));
+});
+
+// Sesión actual (para UI)
+app.get('/api/sesion', exigirLogin, (req, res) => {
+  res.json({
+    nombre: req.session.usuario?.nombre || '',
+    correo: req.session.usuario?.correo || '',
+    rolAdmin: Number(req.session.usuario?.rolAdmin) === 1,
+  });
 });
 
 // ==========================================
@@ -730,6 +761,7 @@ app.post('/api/caja/clientes', exigirLogin, async (req, res) => {
        RETURNING "DNI", "Nombres", "Apellidos", "Teléfono", "Dirección", "FechaRegistro"`,
       [dni, nombres, apellidos, telefono, direccion || null]
     );
+    registrarAccion(req, 'CLIENTE_CREADO', { dni, nombres, apellidos, telefono, direccion: direccion || null });
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error(err);
@@ -767,6 +799,7 @@ app.put('/api/caja/clientes/:dni', exigirLogin, async (req, res) => {
     if (result.rowCount === 0) {
       return res.status(404).json({ error: 'Cliente no encontrado' });
     }
+    registrarAccion(req, 'CLIENTE_EDITADO', { dni, nombres, apellidos, telefono, direccion: direccion || null });
     res.json(result.rows[0]);
   } catch (err) {
     console.error(err);
@@ -907,6 +940,15 @@ app.post('/api/caja/ventas', exigirLogin, async (req, res) => {
     }
 
     await client.query('COMMIT');
+
+    registrarAccion(req, 'VENTA_REGISTRADA', {
+      facturaId: factura.id,
+      clienteDni: clienteId,
+      metodo_pago: metodo,
+      referencia: ref || null,
+      total,
+      items: detalles.map((d) => ({ productoId: d.productoId, nombre: d.nombre, cantidad: d.cantidad, precio_unitario: d.precio_unitario, subtotal: d.subtotal })),
+    });
 
     res.status(201).json({
       ok: true,
