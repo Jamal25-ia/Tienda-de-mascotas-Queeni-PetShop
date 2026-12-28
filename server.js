@@ -588,14 +588,16 @@ app.get('/api/reportes/ventas', exigirAdmin, async (req, res) => {
       LIMIT 100
     `);
 
+    // Se usa el precio/nombre guardados al momento de la venta (snapshot),
+    // con fallback al catálogo solo para facturas antiguas sin snapshot.
     const itemsRes = await pool.query(`
       SELECT
         it.id,
         it.id_factura,
         it."Cantidad",
         it."id_Item",
-        inv."Nombre" AS producto_nombre,
-        inv."Precio_Individual" AS precio_unitario
+        COALESCE(it."NombreProducto", inv."Nombre") AS producto_nombre,
+        COALESCE(it."PrecioUnitario", inv."Precio_Individual") AS precio_unitario
       FROM public."ItemFactura" it
       LEFT JOIN public."Inventario" inv ON inv.id = it."id_Item"
       ORDER BY it.id ASC
@@ -933,9 +935,9 @@ app.post('/api/caja/ventas', exigirLogin, async (req, res) => {
 
     for (const d of detalles) {
       await client.query(
-        `INSERT INTO public."ItemFactura" (id_factura, "Cantidad", "id_Item")
-         VALUES ($1, $2, $3)`,
-        [factura.id, d.cantidad, d.productoId]
+        `INSERT INTO public."ItemFactura" (id_factura, "Cantidad", "id_Item", "PrecioUnitario", "NombreProducto")
+         VALUES ($1, $2, $3, $4, $5)`,
+        [factura.id, d.cantidad, d.productoId, d.precio_unitario, d.nombre]
       );
     }
 
