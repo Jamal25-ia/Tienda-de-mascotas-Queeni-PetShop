@@ -33,6 +33,26 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
 
+const MAX_TEXTO = {
+  nombre: 100,
+  apellido: 100,
+  direccion: 250,
+  referencia: 100,
+  metodoPago: 50,
+  dni: 20,
+  telefono: 25,
+  nombreProducto: 150,
+};
+
+const METODOS_PAGO_PERMITIDOS = ['Efectivo', 'Transferencia', 'Pago móvil', 'Tarjeta / Punto', 'Otro'];
+
+function textoLimpio(valor, maxLen = 255) {
+  if (valor === undefined || valor === null) return '';
+  const str = String(valor).trim();
+  if (str.length > maxLen) return null;
+  return str;
+}
+
 function obtenerIp(req) {
   // req.ip respeta 'trust proxy': sin proxy configurado ignora X-Forwarded-For.
   const ipRaw = req.ip || req.socket?.remoteAddress || 'IP_DESCONOCIDA';
@@ -386,8 +406,8 @@ app.post('/api/lotes', exigirAdmin, async (req, res) => {
   const cantNum = Number(cantidad);
   const fechaLimpia = fechaVencimiento ? String(fechaVencimiento).trim() : null;
 
-  if (!productoId || Number.isNaN(cantNum) || cantNum <= 0) {
-    return res.status(400).json({ error: 'Completa producto y una cantidad válida' });
+  if (!productoId || !Number.isInteger(cantNum) || cantNum <= 0 || cantNum > 1000000) {
+    return res.status(400).json({ error: 'Completa producto y una cantidad válida (número entero entre 1 y 1,000,000)' });
   }
 
   try {
@@ -408,10 +428,10 @@ app.post('/api/lotes', exigirAdmin, async (req, res) => {
 
 // Crear producto (id autoincremental en PostgreSQL)
 app.post('/api/productos', exigirAdmin, async (req, res) => {
-  const { nombre, precio } = req.body;
-  const precioNum = Number(precio);
+  const nombre = textoLimpio(req.body.nombre, MAX_TEXTO.nombreProducto);
+  const precioNum = Number(req.body.precio);
 
-  if (!nombre?.trim() || Number.isNaN(precioNum) || precioNum <= 0) {
+  if (!nombre || !Number.isFinite(precioNum) || precioNum <= 0 || precioNum > 1e9) {
     return res.status(400).json({ error: 'Nombre y precio válido son obligatorios' });
   }
 
@@ -420,7 +440,7 @@ app.post('/api/productos', exigirAdmin, async (req, res) => {
       `INSERT INTO public."Inventario" ("Nombre", "Precio_Individual")
        VALUES ($1, $2)
        RETURNING *`,
-      [nombre.trim(), precioNum]
+      [nombre, precioNum]
     );
 
     registrarAccion(req, 'PRODUCTO_CREADO', { id: result.rows[0].id, nombre: result.rows[0].Nombre, precio: Number(result.rows[0].Precio_Individual) });
@@ -471,8 +491,8 @@ app.patch('/api/lotes/:id', exigirAdmin, async (req, res) => {
   const cantidadNum = Number(req.body.cantidad);
   const { fechaVencimiento } = req.body;
 
-  if (Number.isNaN(cantidadNum) || cantidadNum < 0) {
-    return res.status(400).json({ error: 'La cantidad debe ser 0 o mayor' });
+  if (!Number.isInteger(cantidadNum) || cantidadNum < 0 || cantidadNum > 1000000) {
+    return res.status(400).json({ error: 'La cantidad debe ser un número entero entre 0 y 1,000,000' });
   }
 
   try {
@@ -870,16 +890,22 @@ app.post('/api/caja/clientes', exigirLogin, async (req, res) => {
   const telefonoRaw = String(req.body.telefono ?? '').trim();
   const direccion = String(req.body.direccion ?? '').trim();
 
-  if (!/^\d+$/.test(dniRaw)) {
-    return res.status(400).json({ error: 'La cédula/DNI es obligatoria y debe ser numérica' });
+  if (!/^\d{1,20}$/.test(dniRaw)) {
+    return res.status(400).json({ error: 'La cédula/DNI es obligatoria y debe ser numérica (máx. 20 dígitos)' });
   }
-  if (!nombres || !apellidos) {
-    return res.status(400).json({ error: 'Nombres y apellidos son obligatorios' });
+  if (!nombres || nombres.length > MAX_TEXTO.nombre) {
+    return res.status(400).json({ error: 'Nombres son obligatorios y no deben superar los 100 caracteres' });
+  }
+  if (!apellidos || apellidos.length > MAX_TEXTO.apellido) {
+    return res.status(400).json({ error: 'Apellidos son obligatorios y no deben superar los 100 caracteres' });
+  }
+  if (direccion && direccion.length > MAX_TEXTO.direccion) {
+    return res.status(400).json({ error: 'La dirección no debe superar los 250 caracteres' });
   }
   const dni = Number(dniRaw);
-  const telefono = telefonoRaw ? ( /^\d+$/.test(telefonoRaw) ? Number(telefonoRaw) : null ) : null;
+  const telefono = telefonoRaw ? ( /^\d+$/.test(telefonoRaw) && telefonoRaw.length <= MAX_TEXTO.telefono ? Number(telefonoRaw) : null ) : null;
   if (telefonoRaw && telefono === null) {
-    return res.status(400).json({ error: 'El teléfono debe contener solo números' });
+    return res.status(400).json({ error: 'El teléfono debe contener solo números (máx. 25 dígitos)' });
   }
 
   try {
@@ -905,7 +931,7 @@ app.post('/api/caja/clientes', exigirLogin, async (req, res) => {
 // Editar cliente (sin eliminar)
 app.put('/api/caja/clientes/:dni', exigirLogin, async (req, res) => {
   const dniParam = String(req.params.dni || '').trim();
-  if (!/^\d+$/.test(dniParam)) {
+  if (!/^\d{1,20}$/.test(dniParam)) {
     return res.status(400).json({ error: 'DNI no válido' });
   }
   const dni = Number(dniParam);
@@ -913,12 +939,19 @@ app.put('/api/caja/clientes/:dni', exigirLogin, async (req, res) => {
   const apellidos = String(req.body.apellidos ?? '').trim();
   const telefonoRaw = String(req.body.telefono ?? '').trim();
   const direccion = String(req.body.direccion ?? '').trim();
-  const telefono = telefonoRaw ? (/^\d+$/.test(telefonoRaw) ? Number(telefonoRaw) : null) : null;
-  if (telefonoRaw && telefono === null) {
-    return res.status(400).json({ error: 'El teléfono debe contener solo números' });
+
+  if (!nombres || nombres.length > MAX_TEXTO.nombre) {
+    return res.status(400).json({ error: 'Nombres son obligatorios y no deben superar los 100 caracteres' });
   }
-  if (!nombres || !apellidos) {
-    return res.status(400).json({ error: 'Nombres y apellidos son obligatorios' });
+  if (!apellidos || apellidos.length > MAX_TEXTO.apellido) {
+    return res.status(400).json({ error: 'Apellidos son obligatorios y no deben superar los 100 caracteres' });
+  }
+  if (direccion && direccion.length > MAX_TEXTO.direccion) {
+    return res.status(400).json({ error: 'La dirección no debe superar los 250 caracteres' });
+  }
+  const telefono = telefonoRaw ? (/^\d+$/.test(telefonoRaw) && telefonoRaw.length <= MAX_TEXTO.telefono ? Number(telefonoRaw) : null) : null;
+  if (telefonoRaw && telefono === null) {
+    return res.status(400).json({ error: 'El teléfono debe contener solo números (máx. 25 dígitos)' });
   }
 
   try {
@@ -944,18 +977,33 @@ app.put('/api/caja/clientes/:dni', exigirLogin, async (req, res) => {
 // Descuenta de lotes vigentes por fecha de vencimiento más próxima (FEFO) y luego sin vencimiento.
 app.post('/api/caja/ventas', exigirLogin, async (req, res) => {
   const { clienteDni, metodoPago, referencia, items } = req.body;
-  const metodo = String(metodoPago || 'Efectivo').trim() || 'Efectivo';
+  const metodo = String(metodoPago || '').trim();
   const dni = String(clienteDni ?? '').trim();
   const ref = String(referencia ?? '').trim();
 
-  if (!/^\d+$/.test(dni)) {
+  if (!METODOS_PAGO_PERMITIDOS.includes(metodo)) {
+    return res.status(400).json({ error: 'Método de pago no válido.' });
+  }
+  if (!/^\d{1,20}$/.test(dni)) {
     return res.status(400).json({ error: 'Debes seleccionar un cliente registrado por cédula/DNI para poder cobrar.' });
   }
-  if (metodo.toLowerCase() !== 'efectivo' && !ref) {
-    return res.status(400).json({ error: 'La referencia/comprobante es obligatoria para pagos no efectivo.' });
+  if (metodo.toLowerCase() !== 'efectivo') {
+    if (!ref) {
+      return res.status(400).json({ error: 'La referencia/comprobante es obligatoria para pagos no efectivo.' });
+    }
+    if (ref.length > MAX_TEXTO.referencia) {
+      return res.status(400).json({ error: 'La referencia no puede superar los 100 caracteres.' });
+    }
+    if (!/^[a-zA-Z0-9\-_#.\s\/]{1,100}$/.test(ref)) {
+      return res.status(400).json({ error: 'La referencia contiene caracteres no válidos.' });
+    }
+  } else {
+    if (ref && (ref.length > MAX_TEXTO.referencia || !/^[a-zA-Z0-9\-_#.\s\/]{1,100}$/.test(ref))) {
+      return res.status(400).json({ error: 'La referencia no es válida.' });
+    }
   }
-  if (!Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ error: 'El carrito está vacío' });
+  if (!Array.isArray(items) || items.length === 0 || items.length > 100) {
+    return res.status(400).json({ error: 'El carrito está vacío o tiene demasiados items' });
   }
 
   // Normalizar y validar items
@@ -963,10 +1011,10 @@ app.post('/api/caja/ventas', exigirLogin, async (req, res) => {
   for (const it of items) {
     const productoId = Number(it.productoId);
     const cantidad = Number(it.cantidad);
-    if (!productoId || Number.isNaN(productoId) || !cantidad || Number.isNaN(cantidad) || cantidad <= 0) {
-      return res.status(400).json({ error: 'Hay items inválidos en el carrito' });
+    if (!productoId || Number.isNaN(productoId) || !Number.isInteger(cantidad) || cantidad <= 0 || cantidad > 100000) {
+      return res.status(400).json({ error: 'Hay items inválidos en el carrito (la cantidad debe ser un número entero válido)' });
     }
-    itemsNorm.push({ productoId, cantidad: Math.floor(cantidad) });
+    itemsNorm.push({ productoId, cantidad });
   }
   // Consolidar productos repetidos
   const consolidado = new Map();
