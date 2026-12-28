@@ -46,5 +46,5 @@ PostgreSQL, Base de datos:
 
 ## Reportes y logs
 
-- `/admin/gestion` muestra el total del día y el desglose por método de pago en hora de Ecuador (`America/Guayaquil`), además del historial de las últimas 100 facturas con cliente, cajero, referencia e ítems.
+- `/admin/gestion` muestra el total del día y el desglose por método de pago en hora de Venezuela (`America/Caracas`), además de estadísticas por mes, por día y por hora. También incluye el historial de las últimas 100 facturas con cliente, cajero, referencia e ítems.
 - `Log.txt` guarda accesos, errores y acciones con usuario e IP, incluido el detalle de lo creado, editado o borrado (productos, lotes, clientes y ventas con sus ítems).
