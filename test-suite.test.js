@@ -19,13 +19,20 @@ expressMock.urlencoded = () => () => {};
 expressMock.json = () => () => {};
 expressMock.static = () => () => {};
 
-// Mock de Pool de PostgreSQL para transacciones totalmente en memoria (sin afectar ninguna BD)
+// Mock de Pool de PostgreSQL para transacciones y consultas totalmente en memoria
 class MockPool {
   constructor() {
     this.queriesLog = [];
   }
   async query(sql, params) {
     this.queriesLog.push({ sql, params });
+    if (sql.includes('SELECT id, "Nombre", "Correo", "Pass", "RolAdmin" FROM public."Usuarios"')) {
+      const correo = params[0];
+      if (correo === 'admin@petshop.com') {
+        return { rowCount: 1, rows: [{ id: 1, Nombre: 'Admin', Correo: 'admin@petshop.com', Pass: 'mock-hash', RolAdmin: 1 }] };
+      }
+      return { rowCount: 0, rows: [] };
+    }
     if (sql.includes('SELECT "DNI" FROM public.clientes')) {
       return { rowCount: 1, rows: [{ DNI: 12345678 }] };
     }
@@ -33,7 +40,6 @@ class MockPool {
       return { rowCount: 1, rows: [{ id: 1, Nombre: 'Croquetas Premium', Precio_Individual: 25.00 }] };
     }
     if (sql.includes('SELECT id, "Cantidad", "FechaVencimiento"')) {
-      // Simular lote vigente con stock suficiente
       return { rowCount: 1, rows: [{ id: 10, Cantidad: 10, FechaVencimiento: '2028-01-01', vencido: false }] };
     }
     if (sql.includes('INSERT INTO public."Factura"')) {
@@ -66,7 +72,9 @@ const serverSandbox = {
     if (mod === 'express') return expressMock;
     if (mod === 'dotenv') return { config: () => {} };
     if (mod === 'pg') return { Pool: class { constructor() { return mockPoolInstance; } } };
-    if (mod === 'bcrypt') return { hash: async () => 'hash' };
+    if (mod === 'bcrypt') return {
+      compare: async (plain, hash) => plain === 'password123' && hash === 'mock-hash'
+    };
     if (mod === 'fs') return fs;
     if (mod === 'path') return path;
     if (mod === 'express-session') return () => () => {};
@@ -101,7 +109,7 @@ vm.runInContext(productoCode, clientSandbox);
 const { formatoDinero, escapeHtml, badgeVencimiento } = clientSandbox;
 
 // ==========================================
-// SUITE DE PRUEBAS UNIFICADA (Lógica real y API simulada sin persistencia en BD real)
+// SUITE DE PRUEBAS UNIFICADA Y COMPLETA
 // ==========================================
 
 test('Seguridad Servidor - obtenerEstadoLoginIp: Caso normal (IP sin bloqueos)', () => {
@@ -145,13 +153,62 @@ test('Inventario Real - badgeVencimiento: Caso de error / sin stock vigente', ()
 });
 
 // ==========================================
-// PRUEBAS DE API (Vender, Añadir, Modificar) SIN AFECTAR BD REAL (Mock en memoria)
+// PRUEBAS DE AUTENTICACIÓN / LOGIN
 // ==========================================
 
-test('API Ventas - Registrar Venta: Caso normal (transacción completada y confirmada en memoria)', async () => {
-  const handler = apiRoutes.post['/api/caja/ventas'];
+test('API Auth - Login: Caso normal (credenciales válidas, sesión iniciada)', async () => {
+  const handler = apiRoutes.post['/login'];
   assert.notStrictEqual(handler, undefined);
 
+  const req = {
+    body: { correo: 'admin@petshop.com', pass: 'password123' },
+    ip: '127.0.0.1',
+    socket: { remoteAddress: '127.0.0.1' },
+    session: {}
+  };
+
+  let redirectedUrl = '';
+  const res = {
+    redirect: (url) => { redirectedUrl = url; return res; },
+    status: () => res,
+    send: () => {}
+  };
+
+  await handler(req, res);
+
+  assert.notStrictEqual(req.session.usuario, undefined);
+  assert.strictEqual(req.session.usuario.correo, 'admin@petshop.com');
+  assert.strictEqual(redirectedUrl, '/admin');
+});
+
+test('API Auth - Login: Caso de error (credenciales incorrectas, redirección con error)', async () => {
+  const handler = apiRoutes.post['/login'];
+  const req = {
+    body: { correo: 'admin@petshop.com', pass: 'clave-incorrecta' },
+    ip: '127.0.0.1',
+    socket: { remoteAddress: '127.0.0.1' },
+    session: {}
+  };
+
+  let redirectedUrl = '';
+  const res = {
+    redirect: (url) => { redirectedUrl = url; return res; },
+    status: () => res,
+    send: () => {}
+  };
+
+  await handler(req, res);
+
+  assert.strictEqual(req.session.usuario, undefined);
+  assert.match(redirectedUrl, /\/login\?error=1/);
+});
+
+// ==========================================
+// PRUEBAS DE API (Vender, Añadir, Modificar) EN MEMORIA
+// ==========================================
+
+test('API Ventas - Registrar Venta: Caso normal (transacción completada)', async () => {
+  const handler = apiRoutes.post['/api/caja/ventas'];
   const req = {
     body: {
       clienteDni: '12345678',
@@ -175,12 +232,12 @@ test('API Ventas - Registrar Venta: Caso normal (transacción completada y confi
   assert.strictEqual(responseData.total, 50.00);
 });
 
-test('API Ventas - Registrar Venta: Caso de error (método de pago no válido -> Rollback en memoria)', async () => {
+test('API Ventas - Registrar Venta: Caso de error (método de pago no válido)', async () => {
   const handler = apiRoutes.post['/api/caja/ventas'];
   const req = {
     body: {
       clienteDni: '12345678',
-      metodoPago: 'MetodoInvalido',
+      metodoPago: 'Invalido',
       items: [{ productoId: 1, cantidad: 1 }]
     },
     session: { usuario: { id: 1, nombre: 'Cajero Test' } }
@@ -199,10 +256,8 @@ test('API Ventas - Registrar Venta: Caso de error (método de pago no válido ->
   assert.match(responseData.error, /método de pago/i);
 });
 
-test('API Clientes - Añadir Cliente: Caso normal (creación en memoria)', async () => {
+test('API Clientes - Añadir Cliente: Caso normal', async () => {
   const handler = apiRoutes.post['/api/caja/clientes'];
-  assert.notStrictEqual(handler, undefined);
-
   const req = {
     body: {
       dni: '87654321',
@@ -221,7 +276,6 @@ test('API Clientes - Añadir Cliente: Caso normal (creación en memoria)', async
     json: (d) => { responseData = d; return res; }
   };
 
-  // Mockear consulta para que no encuentre DNI duplicado previamente
   const originalQuery = mockPoolInstance.query;
   mockPoolInstance.query = async (sql) => {
     if (sql.includes('SELECT "DNI" FROM public.clientes')) return { rowCount: 0, rows: [] };
@@ -235,10 +289,8 @@ test('API Clientes - Añadir Cliente: Caso normal (creación en memoria)', async
   assert.strictEqual(responseData.DNI, 87654321);
 });
 
-test('API Clientes - Modificar Cliente: Caso normal (actualización en memoria)', async () => {
+test('API Clientes - Modificar Cliente: Caso normal', async () => {
   const handler = apiRoutes.put['/api/caja/clientes/:dni'];
-  assert.notStrictEqual(handler, undefined);
-
   const req = {
     params: { dni: '12345678' },
     body: {
