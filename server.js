@@ -552,6 +552,7 @@ app.get('/api/reportes/ventas', exigirAdmin, async (req, res) => {
         f."Fecha",
         f."Monto",
         f."Metodo de Pago" AS metodo_pago,
+        f."Referencia" AS referencia,
         f."Cliente" AS cliente_dni,
         c."Nombres" AS cliente_nombres,
         c."Apellidos" AS cliente_apellidos,
@@ -776,12 +777,16 @@ app.put('/api/caja/clientes/:dni', exigirLogin, async (req, res) => {
 // Crear venta / factura. Valida stock vigente y bloquea productos vencidos sin stock vigente.
 // Descuenta de lotes vigentes por fecha de vencimiento más próxima (FEFO) y luego sin vencimiento.
 app.post('/api/caja/ventas', exigirLogin, async (req, res) => {
-  const { clienteDni, metodoPago, items } = req.body;
+  const { clienteDni, metodoPago, referencia, items } = req.body;
   const metodo = String(metodoPago || 'Efectivo').trim() || 'Efectivo';
   const dni = String(clienteDni ?? '').trim();
+  const ref = String(referencia ?? '').trim();
 
   if (!/^\d+$/.test(dni)) {
     return res.status(400).json({ error: 'Debes seleccionar un cliente registrado por cédula/DNI para poder cobrar.' });
+  }
+  if (metodo.toLowerCase() !== 'efectivo' && !ref) {
+    return res.status(400).json({ error: 'La referencia/comprobante es obligatoria para pagos no efectivo.' });
   }
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'El carrito está vacío' });
@@ -886,10 +891,10 @@ app.post('/api/caja/ventas', exigirLogin, async (req, res) => {
     }
 
     const facturaRes = await client.query(
-      `INSERT INTO public."Factura" ("Monto", "Metodo de Pago", "UsuarioResponsable", "Cliente")
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, "Fecha", "Monto", "Metodo de Pago", "Cliente", "UsuarioResponsable"`,
-      [total, metodo, req.session.usuario.id, clienteId]
+      `INSERT INTO public."Factura" ("Monto", "Metodo de Pago", "UsuarioResponsable", "Cliente", "Referencia")
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, "Fecha", "Monto", "Metodo de Pago", "Cliente", "UsuarioResponsable", "Referencia"`,
+      [total, metodo, req.session.usuario.id, clienteId, ref || null]
     );
     const factura = facturaRes.rows[0];
 
@@ -909,6 +914,7 @@ app.post('/api/caja/ventas', exigirLogin, async (req, res) => {
         ...factura,
         metodo_pago: factura['Metodo de Pago'],
         cliente_dni: factura.Cliente,
+        referencia: factura.Referencia,
         responsable_nombre: req.session.usuario.nombre || req.session.usuario.correo,
       },
       items: detalles,

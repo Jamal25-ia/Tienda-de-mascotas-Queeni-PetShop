@@ -22,7 +22,10 @@ function renderTablaFacturas(lista) {
           <td>${fechaStr}</td>
           <td>${clienteLabel}</td>
           <td>${f.responsable_nombre || '—'}</td>
-          <td><span class="badge bg-light text-dark border">${f.metodo_pago || '—'}</span></td>
+          <td>
+            <span class="badge bg-light text-dark border">${f.metodo_pago || '—'}</span>
+            ${f.referencia ? `<div class="small text-muted mt-1">Ref: ${f.referencia}</div>` : ''}
+          </td>
           <td class="fw-bold text-success">$${Number(f.Monto || 0).toFixed(2)}</td>
           <td class="text-end">
             <button class="btn btn-sm btn-outline-dark" onclick="verDetalleFactura(${f.id})">
@@ -45,6 +48,7 @@ function filtrarFacturas() {
     String(f.cliente_nombres || '').toLowerCase().includes(q) ||
     String(f.cliente_apellidos || '').toLowerCase().includes(q) ||
     String(f.metodo_pago || '').toLowerCase().includes(q) ||
+    String(f.referencia || '').toLowerCase().includes(q) ||
     String(f.responsable_nombre || '').toLowerCase().includes(q)
   );
   renderTablaFacturas(filtradas);
@@ -57,7 +61,7 @@ function verDetalleFactura(facturaId) {
   const clienteNombre = [f.cliente_nombres, f.cliente_apellidos].filter(Boolean).join(' ').trim();
   document.getElementById('modalFacturaTitulo').textContent = `Factura #${f.id}`;
   document.getElementById('modalFacturaSubtitulo').textContent =
-    `${new Date(f.Fecha).toLocaleString()} · Cliente: ${f.cliente_dni ? `${clienteNombre ? clienteNombre + ' · ' : ''}DNI ${f.cliente_dni}` : 'Consumidor final'}`;
+    `${new Date(f.Fecha).toLocaleString()} · Cliente: ${f.cliente_dni ? `${clienteNombre ? clienteNombre + ' · ' : ''}DNI ${f.cliente_dni}` : 'Consumidor final'}${f.referencia ? ` · Ref: ${f.referencia}` : ''}`;
   document.getElementById('modalFacturaTotal').textContent = `Total: $${Number(f.Monto || 0).toFixed(2)}`;
 
   const body = document.getElementById('modalFacturaBody');

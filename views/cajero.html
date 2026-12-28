@@ -275,14 +275,20 @@
               <span class="text-muted">Items</span>
               <span class="fw-semibold" id="resumenCantidadItems">0</span>
             </div>
-            <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
               <span class="text-muted">Método de pago</span>
               <select id="metodoPago" class="form-select form-select-sm" style="max-width: 170px;">
                 <option value="Efectivo">Efectivo</option>
                 <option value="Transferencia">Transferencia</option>
-                <option value="Tarjeta">Tarjeta</option>
+                <option value="Pago móvil">Pago móvil</option>
+                <option value="Tarjeta / Punto">Tarjeta / Punto</option>
                 <option value="Otro">Otro</option>
               </select>
+            </div>
+            <div class="mb-3 d-none" id="bloqueReferencia">
+              <label for="referenciaPago" class="form-label small text-muted mb-1">N° referencia / comprobante <span class="text-danger">*</span></label>
+              <input type="text" id="referenciaPago" class="form-control form-control-sm" placeholder="Ej. 123456789" autocomplete="off" />
+              <div class="form-text">Obligatorio para pagos no efectivo.</div>
             </div>
 
             <div class="total-box mb-3">
@@ -464,6 +470,10 @@
               <span class="small text-muted">Método de pago</span>
               <span class="badge text-bg-light border" id="confirmarMetodo">—</span>
             </div>
+            <div class="d-flex justify-content-between align-items-center mt-2 d-none" id="confirmarReferenciaWrap">
+              <span class="small text-muted">Referencia</span>
+              <span class="fw-semibold text-end" id="confirmarReferencia">—</span>
+            </div>
           </div>
         </div>
         <div class="modal-footer">
@@ -503,6 +513,7 @@
                 <div class="fw-semibold" id="facturaCliente">—</div>
                 <div class="small text-muted" id="facturaClienteDetalle">—</div>
                 <div class="small text-muted mt-1">Pago: <span class="fw-semibold text-dark" id="facturaMetodo">—</span></div>
+                <div class="small text-muted mt-1 d-none" id="facturaReferenciaWrap">Ref: <span class="fw-semibold text-dark" id="facturaReferencia">—</span></div>
               </div>
             </div>
           </div>

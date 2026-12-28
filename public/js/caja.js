@@ -256,6 +256,8 @@ function limpiarVenta() {
   ultimaFactura = null;
   document.getElementById('btnVerFactura').disabled = true;
   document.getElementById('metodoPago').value = 'Efectivo';
+  document.getElementById('referenciaPago').value = '';
+  actualizarCampoReferencia();
   document.getElementById('inputDniCliente').value = '';
   limpiarBusqueda();
   renderCliente();
@@ -419,24 +421,32 @@ function cobrar() {
   if (!clienteSeleccionado) return alerta('Selecciona o registra un cliente antes de cobrar.', 'warning');
   if (!carrito.length) return alerta('El carrito está vacío. Agrega productos antes de cobrar.', 'warning');
 
+  const pago = obtenerReferenciaPago();
+  if (pago.error) return alerta(pago.error, 'warning');
+
   const total = carrito.reduce((acc, it) => acc + (it.precio * it.cantidad), 0);
-  const metodoPago = document.getElementById('metodoPago').value;
   const nombreCliente = nombreCompletoCliente(clienteSeleccionado) || `DNI ${clienteSeleccionado.DNI}`;
   const items = carrito.reduce((acc, it) => acc + it.cantidad, 0);
 
   document.getElementById('confirmarTotal').textContent = formatoDinero(total);
   document.getElementById('confirmarCliente').textContent = `${nombreCliente} (DNI ${clienteSeleccionado.DNI})`;
   document.getElementById('confirmarProductos').textContent = `${carrito.length} producto(s) · ${items} unidad(es)`;
-  document.getElementById('confirmarMetodo').textContent = metodoPago;
+  document.getElementById('confirmarMetodo').textContent = pago.metodo;
+  const refWrap = document.getElementById('confirmarReferenciaWrap');
+  refWrap.classList.toggle('d-none', !pago.referencia);
+  document.getElementById('confirmarReferencia').textContent = pago.referencia || '—';
 
   getModalConfirmar().show();
 }
 
 async function registrarVenta() {
-  const metodoPago = document.getElementById('metodoPago').value;
+  const pago = obtenerReferenciaPago();
+  if (pago.error) return alerta(pago.error, 'warning');
+
   const payload = {
     clienteDni: clienteSeleccionado.DNI,
-    metodoPago,
+    metodoPago: pago.metodo,
+    referencia: pago.referencia,
     items: carrito.map((it) => ({ productoId: it.productoId, cantidad: it.cantidad })),
   };
 
@@ -468,6 +478,29 @@ async function registrarVenta() {
   renderCarrito();
 }
 
+function metodoRequiereReferencia(metodo) {
+  return String(metodo || '').trim().toLowerCase() !== 'efectivo';
+}
+
+function actualizarCampoReferencia() {
+  const metodo = document.getElementById('metodoPago').value;
+  const bloque = document.getElementById('bloqueReferencia');
+  const input = document.getElementById('referenciaPago');
+  const requiere = metodoRequiereReferencia(metodo);
+  bloque.classList.toggle('d-none', !requiere);
+  input.required = requiere;
+  if (!requiere) input.value = '';
+}
+
+function obtenerReferenciaPago() {
+  const metodo = document.getElementById('metodoPago').value;
+  const referencia = document.getElementById('referenciaPago').value.trim();
+  if (metodoRequiereReferencia(metodo) && !referencia) {
+    return { error: 'Ingresa el número de referencia/comprobante para este método de pago.' };
+  }
+  return { metodo, referencia: referencia || null };
+}
+
 function confirmarCompra() {
   const modalEl = document.getElementById('modalConfirmarCompra');
   modalEl.addEventListener('hidden.bs.modal', () => registrarVenta(), { once: true });
@@ -479,12 +512,16 @@ function mostrarFactura(data) {
   const items = data.items || [];
   const fecha = factura.Fecha ? new Date(factura.Fecha).toLocaleString('es-EC') : new Date().toLocaleString('es-EC');
   const metodo = factura.metodo_pago || document.getElementById('metodoPago').value || '—';
+  const referencia = factura.referencia || document.getElementById('referenciaPago').value.trim() || '';
   const clienteDni = factura.cliente_dni;
 
   document.getElementById('facturaTitulo').textContent = `Factura #${factura.id ?? '—'}`;
   document.getElementById('facturaSubtitulo').textContent = `Venta registrada en caja`;
   document.getElementById('facturaFecha').textContent = fecha;
   document.getElementById('facturaMetodo').textContent = metodo;
+  const refWrap = document.getElementById('facturaReferenciaWrap');
+  refWrap.classList.toggle('d-none', !referencia);
+  document.getElementById('facturaReferencia').textContent = referencia || '—';
 
   const nombre = nombreCompletoCliente(clienteSeleccionado);
   const tel = clienteSeleccionado && clienteSeleccionado['Teléfono'] ? ` · Tel: ${clienteSeleccionado['Teléfono']}` : '';
@@ -576,6 +613,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnCobrar').addEventListener('click', cobrar);
   document.getElementById('btnConfirmarCompra').addEventListener('click', confirmarCompra);
   document.getElementById('btnVerFactura').addEventListener('click', verUltimaFactura);
+  document.getElementById('metodoPago').addEventListener('change', actualizarCampoReferencia);
+  actualizarCampoReferencia();
 
   // Exponer funciones usadas por onclick inline
   window.agregarProductoAlCarrito = agregarProductoAlCarrito;
