@@ -16,21 +16,21 @@ function renderTablaFacturas(lista) {
       const fechaStr = new Date(f.Fecha).toLocaleString();
       const clienteNombre = [f.cliente_nombres, f.cliente_apellidos].filter(Boolean).join(' ').trim();
       const clienteLabel = f.cliente_dni
-        ? `${clienteNombre ? `${clienteNombre} · ` : ''}DNI ${f.cliente_dni}`
+        ? `${clienteNombre ? `${escapeHtml(clienteNombre)} · ` : ''}DNI ${escapeHtml(String(f.cliente_dni))}`
         : '<span class="text-muted">Consumidor final</span>';
       return `
         <tr>
-          <td class="fw-semibold">#${f.id}</td>
-          <td>${fechaStr}</td>
+          <td class="fw-semibold">#${escapeHtml(String(f.id))}</td>
+          <td>${escapeHtml(fechaStr)}</td>
           <td>${clienteLabel}</td>
-          <td>${f.responsable_nombre || '—'}</td>
+          <td>${escapeHtml(f.responsable_nombre || '—')}</td>
           <td>
-            <span class="badge bg-light text-dark border">${f.metodo_pago || '—'}</span>
-            ${f.referencia ? `<div class="small text-muted mt-1">Ref: ${f.referencia}</div>` : ''}
+            <span class="badge bg-light text-dark border">${escapeHtml(f.metodo_pago || '—')}</span>
+            ${f.referencia ? `<div class="small text-muted mt-1">Ref: ${escapeHtml(f.referencia)}</div>` : ''}
           </td>
           <td class="fw-bold text-success">${formatoDinero(f.Monto)}</td>
           <td class="text-end">
-            <button class="btn btn-sm btn-outline-dark" onclick="verDetalleFactura(${f.id})">
+            <button class="btn btn-sm btn-outline-dark" onclick="verDetalleFactura(${Number(f.id)})">
               Ver ítems (${f.items.length})
             </button>
           </td>
@@ -80,7 +80,7 @@ function verDetalleFactura(facturaId) {
             return `
               <li class="list-group-item d-flex justify-content-between align-items-center px-0">
                 <div>
-                  <div class="fw-semibold">${nombre}</div>
+                  <div class="fw-semibold">${escapeHtml(nombre)}</div>
                   <small class="text-muted">${cant} × ${formatoDinero(precio)}</small>
                 </div>
                 <span class="fw-bold">${formatoDinero(cant * precio)}</span>
@@ -108,7 +108,7 @@ async function cargarReportes() {
     metodosEl.innerHTML = '<span class="text-muted">Sin ventas hoy</span>';
   } else {
     metodosEl.innerHTML = data.hoy.por_metodo
-      .map((m) => `<span class="badge bg-light text-dark border me-1 mb-1">${m.metodo}: ${formatoDinero(m.total)} (${m.facturas})</span>`)
+      .map((m) => `<span class="badge bg-light text-dark border me-1 mb-1">${escapeHtml(m.metodo)}: ${formatoDinero(m.total)} (${m.facturas})</span>`)
       .join('');
   }
 
@@ -252,14 +252,14 @@ function renderTablaClientes(lista) {
       const nombre = [c.Nombres, c.Apellidos].filter(Boolean).join(' ').trim() || '—';
       return `
         <tr>
-          <td class="fw-semibold">${c.DNI}</td>
-          <td>${nombre}</td>
-          <td>${c.Teléfono ?? '—'}</td>
-          <td>${c.Dirección || '—'}</td>
-          <td>${fechaReg}</td>
-          <td><span class="badge bg-secondary">${c.total_facturas}</span></td>
+          <td class="fw-semibold">${escapeHtml(String(c.DNI))}</td>
+          <td>${escapeHtml(nombre)}</td>
+          <td>${escapeHtml(c.Teléfono ?? '—')}</td>
+          <td>${escapeHtml(c.Dirección || '—')}</td>
+          <td>${escapeHtml(fechaReg)}</td>
+          <td><span class="badge bg-secondary">${escapeHtml(String(c.total_facturas))}</span></td>
           <td class="text-end">
-            <button class="btn btn-sm btn-outline-danger" onclick="eliminarCliente(${c.DNI})">
+            <button class="btn btn-sm btn-outline-danger" onclick="eliminarCliente(${Number(c.DNI)})">
               Eliminar
             </button>
           </td>

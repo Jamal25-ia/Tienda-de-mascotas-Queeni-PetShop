@@ -511,7 +511,7 @@ function mostrarFactura(data) {
   `).join('');
 
   document.getElementById('facturaTotal').textContent = formatoDinero(data.total ?? factura.Monto ?? 0);
-  document.getElementById('facturaNota').textContent = `Atendido por: ${escapeHtml(factura.responsable_nombre || 'Cajero')} · Gracias por su compra.`;
+  document.getElementById('facturaNota').textContent = `Atendido por: ${factura.responsable_nombre || 'Cajero'} · Gracias por su compra.`;
   getModalFactura().show();
 }
 

@@ -28,7 +28,7 @@ function renderContenidoModalLotes(producto) {
   return producto.lotes
     .map((l) => {
       const fechaTexto = l.FechaVencimiento
-        ? String(l.FechaVencimiento).slice(0, 10)
+        ? escapeHtml(String(l.FechaVencimiento).slice(0, 10))
         : 'No vence';
       const estadoBadge = l.vencido
         ? '<span class="badge bg-danger">Vencido</span>'
@@ -48,11 +48,11 @@ function renderContenidoModalLotes(producto) {
               min="0"
               class="form-control form-control-sm"
               style="width: 90px;"
-              id="stock-lote-${l.id}"
-              value="${l.Cantidad}"
+              id="stock-lote-${Number(l.id)}"
+              value="${escapeHtml(String(l.Cantidad))}"
             />
-            <button class="btn btn-sm btn-primary" onclick="guardarStockLote(${l.id})">Guardar stock</button>
-            <button class="btn btn-sm btn-outline-danger" onclick="borrarLote(${l.id})">Borrar lote</button>
+            <button class="btn btn-sm btn-primary" onclick="guardarStockLote(${Number(l.id)})">Guardar stock</button>
+            <button class="btn btn-sm btn-outline-danger" onclick="borrarLote(${Number(l.id)})">Borrar lote</button>
           </div>
         </div>
       `;
@@ -216,33 +216,34 @@ function renderTablaProductos(filtro = '') {
   tbody.innerHTML = productos
     .map((p) => {
       const prox = p.proximo_vencimiento
-        ? String(p.proximo_vencimiento).slice(0, 10)
+        ? escapeHtml(String(p.proximo_vencimiento).slice(0, 10))
         : '—';
       const vencidos = Number(p.stock_vencido);
+      const id = Number(p.id);
 
       return `
         <tr>
-          <td class="fw-semibold">#${p.id}</td>
-          <td>${p.Nombre}</td>
+          <td class="fw-semibold">#${id}</td>
+          <td>${escapeHtml(p.Nombre)}</td>
           <td>${formatoDinero(p.Precio_Individual)}</td>
-          <td class="fw-bold text-primary">${p.stock_vigente}</td>
+          <td class="fw-bold text-primary">${escapeHtml(String(p.stock_vigente))}</td>
           <td>${vencidos > 0 ? `<span class="badge bg-danger">${vencidos}</span>` : '0'}</td>
           <td>${prox} ${badgeVencimiento(p)}</td>
           <td class="text-end">
             <button
               class="btn btn-sm btn-outline-primary me-1"
               type="button"
-              onclick="abrirModalEditar(${p.id})"
+              onclick="abrirModalEditar(${id})"
             >Editar Producto</button>
             <button
               class="btn btn-sm btn-outline-dark me-1"
               type="button"
-              onclick="abrirModalLotes(${p.id})"
+              onclick="abrirModalLotes(${id})"
             >Lotes (${p.lotes.length})</button>
             <button
               class="btn btn-sm btn-danger"
               type="button"
-              onclick="borrarProducto(${p.id}, '${p.Nombre.replace(/'/g, "\\'")}')"
+              onclick="borrarProducto(${id})"
             >Borrar</button>
           </td>
         </tr>
@@ -300,7 +301,9 @@ async function borrarLote(loteId) {
   refrescarModalLotes();
 }
 
-async function borrarProducto(productoId, nombre) {
+async function borrarProducto(productoId) {
+  const producto = inventarioCache.find((p) => Number(p.id) === Number(productoId));
+  const nombre = producto?.Nombre || `#${productoId}`;
   if (!confirm(`¿Borrar el producto "${nombre}" y sus lotes?`)) return;
   const res = await fetchConPata(`/api/productos/${productoId}`, { method: 'DELETE' });
   const data = await res.json();
