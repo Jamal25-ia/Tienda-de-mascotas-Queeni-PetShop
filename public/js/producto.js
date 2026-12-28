@@ -1,7 +1,7 @@
 let inventarioCache = [];
-let modalLotesInstance = null;
 let productoModalActualId = null;
-let modalEditarInstance = null;
+const getModalLotes = crearModalHelper('modalLotes');
+const getModalEditar = crearModalHelper('modalEditarProducto');
 
 function badgeVencimiento(item) {
   if (Number(item.stock_vigente) <= 0) {
@@ -16,16 +16,10 @@ function badgeVencimiento(item) {
   return '<span class="badge bg-success">Vigente</span>';
 }
 
-function getModalLotes() {
-  if (!modalLotesInstance) {
-    modalLotesInstance = new bootstrap.Modal(document.getElementById('modalLotes'));
-  }
-  return modalLotesInstance;
-}
 
 function renderContenidoModalLotes(producto) {
   document.getElementById('modalLotesSubtitulo').textContent =
-    `Código #${producto.id} · Precio: $${Number(producto.Precio_Individual).toFixed(2)} · Stock vigente: ${producto.stock_vigente}`;
+    `Código #${producto.id} · Precio: ${formatoDinero(producto.Precio_Individual)} · Stock vigente: ${producto.stock_vigente}`;
 
   if (!producto.lotes || producto.lotes.length === 0) {
     return '<div class="text-muted py-3 text-center">Este producto no tiene lotes registrados.</div>';
@@ -92,20 +86,9 @@ function abrirModalEditar(productoId) {
   document.getElementById('editNombre').value = producto.Nombre;
   document.getElementById('editPrecio').value = Number(producto.Precio_Individual).toFixed(2);
 
-  if (!modalEditarInstance) {
-    modalEditarInstance = new bootstrap.Modal(document.getElementById('modalEditarProducto'));
-  }
-  modalEditarInstance.show();
+  getModalEditar()?.show();
 }
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
-}
 
 function filtrarProductosInventario(query) {
   const termino = String(query || '').trim().toLowerCase();
@@ -151,7 +134,7 @@ function renderResultadosBusquedaLote(query) {
       <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2" onclick="seleccionarProductoLote(${p.id})">
         <div class="me-auto text-start">
           <div class="fw-semibold">#${p.id} · ${escapeHtml(p.Nombre)}</div>
-          <div class="small text-muted">$${Number(p.Precio_Individual || 0).toFixed(2)} · ${badge}</div>
+          <div class="small text-muted">${formatoDinero(p.Precio_Individual)} · ${badge}</div>
         </div>
         <span class="btn btn-sm btn-outline-primary">Seleccionar</span>
       </button>
@@ -174,7 +157,7 @@ function renderProductoLoteSeleccionado() {
   }
 
   document.getElementById('productoLoteNombre').textContent = `#${producto.id} · ${producto.Nombre}`;
-  document.getElementById('productoLoteDetalle').textContent = `Precio: $${Number(producto.Precio_Individual || 0).toFixed(2)} · Stock vigente: ${Number(producto.stock_vigente || 0)}`;
+  document.getElementById('productoLoteDetalle').textContent = `Precio: ${formatoDinero(producto.Precio_Individual)} · Stock vigente: ${Number(producto.stock_vigente || 0)}`;
   boxBusqueda?.classList.add('d-none');
   boxSel?.classList.remove('d-none');
 }
@@ -241,7 +224,7 @@ function renderTablaProductos(filtro = '') {
         <tr>
           <td class="fw-semibold">#${p.id}</td>
           <td>${p.Nombre}</td>
-          <td>$${Number(p.Precio_Individual).toFixed(2)}</td>
+          <td>${formatoDinero(p.Precio_Individual)}</td>
           <td class="fw-bold text-primary">${p.stock_vigente}</td>
           <td>${vencidos > 0 ? `<span class="badge bg-danger">${vencidos}</span>` : '0'}</td>
           <td>${prox} ${badgeVencimiento(p)}</td>
@@ -365,7 +348,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const data = await res.json();
     if (!res.ok) return alerta(data.error || 'Error al actualizar producto', 'danger');
 
-    modalEditarInstance.hide();
+    getModalEditar()?.hide();
     alerta(`Producto #${id} actualizado correctamente.`);
     cargarInventario();
   });

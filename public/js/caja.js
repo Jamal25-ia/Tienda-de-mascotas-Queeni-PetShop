@@ -1,37 +1,13 @@
 let carrito = [];
 let clienteSeleccionado = null;
 let ultimaFactura = null;
-let modalClienteInstance = null;
-let modalVencidoInstance = null;
-let modalFacturaInstance = null;
-let modalConfirmarInstance = null;
-let modalClienteNoEncontradoInstance = null;
 let dniPendienteRegistro = null;
 
-function getModalCliente() {
-  if (!modalClienteInstance) modalClienteInstance = new bootstrap.Modal(document.getElementById('modalCliente'));
-  return modalClienteInstance;
-}
-function getModalVencido() {
-  if (!modalVencidoInstance) modalVencidoInstance = new bootstrap.Modal(document.getElementById('modalProductoVencido'));
-  return modalVencidoInstance;
-}
-function getModalFactura() {
-  if (!modalFacturaInstance) modalFacturaInstance = new bootstrap.Modal(document.getElementById('modalFactura'));
-  return modalFacturaInstance;
-}
-function getModalConfirmar() {
-  if (!modalConfirmarInstance) modalConfirmarInstance = new bootstrap.Modal(document.getElementById('modalConfirmarCompra'));
-  return modalConfirmarInstance;
-}
-function getModalClienteNoEncontrado() {
-  if (!modalClienteNoEncontradoInstance) modalClienteNoEncontradoInstance = new bootstrap.Modal(document.getElementById('modalClienteNoEncontrado'));
-  return modalClienteNoEncontradoInstance;
-}
-
-function formatoDinero(valor) {
-  return `$${Number(valor || 0).toFixed(2)}`;
-}
+const getModalCliente = crearModalHelper('modalCliente');
+const getModalVencido = crearModalHelper('modalProductoVencido');
+const getModalFactura = crearModalHelper('modalFactura');
+const getModalConfirmar = crearModalHelper('modalConfirmarCompra');
+const getModalClienteNoEncontrado = crearModalHelper('modalClienteNoEncontrado');
 
 function actualizarFechaCaja() {
   const el = document.getElementById('fechaCaja');
@@ -84,14 +60,6 @@ function mostrarResultadosBusqueda(productos) {
   cont.classList.remove('d-none');
 }
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
-}
 
 async function buscarProductos() {
   const q = document.getElementById('inputBusquedaProducto').value.trim();

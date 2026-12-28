@@ -1,6 +1,6 @@
 let facturasCache = [];
 let clientesCache = [];
-let modalFacturaInstance = null;
+const getModalFactura = crearModalHelper('modalDetalleFactura');
 
 function renderTablaFacturas(lista) {
   const tbody = document.getElementById('tbodyFacturas');
@@ -26,7 +26,7 @@ function renderTablaFacturas(lista) {
             <span class="badge bg-light text-dark border">${f.metodo_pago || '—'}</span>
             ${f.referencia ? `<div class="small text-muted mt-1">Ref: ${f.referencia}</div>` : ''}
           </td>
-          <td class="fw-bold text-success">$${Number(f.Monto || 0).toFixed(2)}</td>
+          <td class="fw-bold text-success">${formatoDinero(f.Monto)}</td>
           <td class="text-end">
             <button class="btn btn-sm btn-outline-dark" onclick="verDetalleFactura(${f.id})">
               Ver ítems (${f.items.length})
@@ -62,7 +62,7 @@ function verDetalleFactura(facturaId) {
   document.getElementById('modalFacturaTitulo').textContent = `Factura #${f.id}`;
   document.getElementById('modalFacturaSubtitulo').textContent =
     `${new Date(f.Fecha).toLocaleString()} · Cliente: ${f.cliente_dni ? `${clienteNombre ? clienteNombre + ' · ' : ''}DNI ${f.cliente_dni}` : 'Consumidor final'}${f.referencia ? ` · Ref: ${f.referencia}` : ''}`;
-  document.getElementById('modalFacturaTotal').textContent = `Total: $${Number(f.Monto || 0).toFixed(2)}`;
+  document.getElementById('modalFacturaTotal').textContent = `Total: ${formatoDinero(f.Monto)}`;
 
   const body = document.getElementById('modalFacturaBody');
   if (!f.items.length) {
@@ -79,9 +79,9 @@ function verDetalleFactura(facturaId) {
               <li class="list-group-item d-flex justify-content-between align-items-center px-0">
                 <div>
                   <div class="fw-semibold">${nombre}</div>
-                  <small class="text-muted">${cant} × $${precio.toFixed(2)}</small>
+                  <small class="text-muted">${cant} × ${formatoDinero(precio)}</small>
                 </div>
-                <span class="fw-bold">$${(cant * precio).toFixed(2)}</span>
+                <span class="fw-bold">${formatoDinero(cant * precio)}</span>
               </li>
             `;
           })
@@ -90,10 +90,7 @@ function verDetalleFactura(facturaId) {
     `;
   }
 
-  if (!modalFacturaInstance) {
-    modalFacturaInstance = new bootstrap.Modal(document.getElementById('modalDetalleFactura'));
-  }
-  modalFacturaInstance.show();
+  getModalFactura()?.show();
 }
 
 async function cargarReportes() {
@@ -101,7 +98,7 @@ async function cargarReportes() {
   const data = await res.json();
   if (!res.ok) return alerta(data.error || 'Error al cargar reportes', 'danger');
 
-  document.getElementById('ventasHoyMonto').textContent = `$${Number(data.hoy.total_ventas).toFixed(2)}`;
+  document.getElementById('ventasHoyMonto').textContent = formatoDinero(data.hoy.total_ventas);
   document.getElementById('ventasHoyCantidad').textContent = data.hoy.cantidad_facturas;
 
   const metodosEl = document.getElementById('ventasHoyMetodos');
@@ -109,7 +106,7 @@ async function cargarReportes() {
     metodosEl.innerHTML = '<span class="text-muted">Sin ventas hoy</span>';
   } else {
     metodosEl.innerHTML = data.hoy.por_metodo
-      .map((m) => `<span class="badge bg-light text-dark border me-1 mb-1">${m.metodo}: $${Number(m.total).toFixed(2)} (${m.facturas})</span>`)
+      .map((m) => `<span class="badge bg-light text-dark border me-1 mb-1">${m.metodo}: ${formatoDinero(m.total)} (${m.facturas})</span>`)
       .join('');
   }
 

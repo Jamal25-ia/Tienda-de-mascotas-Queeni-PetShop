@@ -31,3 +31,34 @@ function alerta(msg, tipo = 'success') {
   el.classList.remove('d-none');
   setTimeout(() => el.classList.add('d-none'), 4000);
 }
+
+function formatoDinero(valor) {
+  return `$${Number(valor || 0).toFixed(2)}`;
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
+}
+
+function crearModalHelper(id, opciones = {}) {
+  let instance = null;
+  return function getModal() {
+    const el = document.getElementById(id);
+    if (!el) return null;
+    if (!instance) instance = new bootstrap.Modal(el, opciones);
+    return instance;
+  };
+}
+
+function mostrarModal(id, opciones = {}) {
+  const getModal = mostrarModal._cache || (mostrarModal._cache = new Map());
+  if (!getModal.has(id)) getModal.set(id, crearModalHelper(id, opciones));
+  const modal = getModal.get(id)();
+  if (modal) modal.show();
+  return modal;
+}
