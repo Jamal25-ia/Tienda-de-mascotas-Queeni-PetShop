@@ -118,3 +118,4 @@ CREATE TABLE public.Lote (
 
 - **Cookie de sesión:** la sesión usa `httpOnly: true` y `sameSite: 'lax'` para proteger la cookie. La opción `secure: true` está dejada comentada en `server.js` y se debe activar cuando la app se ejecute con HTTPS.
 - **Validación de origen:** en peticiones que cambian datos (`POST`, `PUT`, `DELETE`, `PATCH`), el servidor revisa que el `Origin` coincida con el host de la aplicación; si no coincide, rechaza la solicitud con `403` (protección básica contra CSRF).
+- **IP del login:** a los 3 fallos se bloquea la IP 5 min. Se usa la IP de la conexión directa y se ignora `X-Forwarded-For`, que cualquiera puede mandar con el valor que quiera. Con un proxy delante se debe utilizar `TRUST_PROXY=1` en `.env` (o la IP del proxy); nunca `true`.

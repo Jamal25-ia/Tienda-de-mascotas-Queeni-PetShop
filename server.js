@@ -8,6 +8,21 @@ const path = require('path');
 const { Pool } = require('pg');
 
 const app = express();
+
+// Solo confiar en X-Forwarded-For si se configura explícitamente un proxy de confianza.
+// TRUST_PROXY acepta un número de saltos (ej. 1) o una IP/CIDR (o lista separada por comas).
+// Sin esta variable, Express ignora X-Forwarded-For y req.ip es la IP real de la conexión.
+const trustProxy = String(process.env.TRUST_PROXY || '').trim();
+if (trustProxy && trustProxy.toLowerCase() !== 'true') {
+  const saltos = Number(trustProxy);
+  app.set(
+    'trust proxy',
+    Number.isInteger(saltos) && saltos >= 0
+      ? saltos
+      : trustProxy.split(',').map((s) => s.trim()).filter(Boolean)
+  );
+}
+
 const PORT = process.env.PORT || 3000;
 const LOG_PATH = path.join(__dirname, 'Log.txt');
 const MAX_INTENTOS_LOGIN = 3;
@@ -19,13 +34,9 @@ const pool = new Pool({
 });
 
 function obtenerIp(req) {
-  const forwarded = req.headers['x-forwarded-for'];
-  const ipRaw =
-    (typeof forwarded === 'string' && forwarded.split(',')[0].trim()) ||
-    req.ip ||
-    req.socket?.remoteAddress ||
-    'IP_DESCONOCIDA';
-  return String(ipRaw).replace('::ffff:', '');
+  // req.ip respeta 'trust proxy': sin proxy configurado ignora X-Forwarded-For.
+  const ipRaw = req.ip || req.socket?.remoteAddress || 'IP_DESCONOCIDA';
+  return String(ipRaw).replace(/^::ffff:/, '');
 }
 
 function formatearFechaHora(date = new Date()) {
