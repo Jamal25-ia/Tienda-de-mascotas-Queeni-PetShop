@@ -113,3 +113,8 @@ CREATE TABLE public.Lote (
 
 - `/admin/gestion` muestra el total del día y el desglose por método de pago en hora de Venezuela (`America/Caracas`), además de estadísticas por mes, por día y por hora. También incluye el historial de las últimas 100 facturas con cliente, cajero, referencia e ítems.
 - `Log.txt` guarda accesos, errores y acciones con usuario e IP, incluido el detalle de lo creado, editado o borrado (productos, lotes, clientes y ventas con sus ítems).
+
+## Seguridad
+
+- **Cookie de sesión:** la sesión usa `httpOnly: true` y `sameSite: 'lax'` para proteger la cookie. La opción `secure: true` está dejada comentada en `server.js` y se debe activar cuando la app se ejecute con HTTPS.
+- **Validación de origen:** en peticiones que cambian datos (`POST`, `PUT`, `DELETE`, `PATCH`), el servidor revisa que el `Origin` coincida con el host de la aplicación; si no coincide, rechaza la solicitud con `403` (protección básica contra CSRF).
