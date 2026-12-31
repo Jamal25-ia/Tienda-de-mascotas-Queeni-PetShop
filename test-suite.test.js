@@ -13,7 +13,8 @@ const expressMock = () => ({
   put: (path, ...handlers) => { apiRoutes.put[path] = handlers[handlers.length - 1]; },
   delete: () => {},
   patch: () => {},
-  set: () => {}
+  set: () => {},
+  disable: () => {}
 });
 expressMock.urlencoded = () => () => {};
 expressMock.json = () => () => {};
@@ -96,11 +97,14 @@ const { textoLimpio, obtenerEstadoLoginIp, registrarFalloLogin } = serverSandbox
 const utilsCode = fs.readFileSync('./public/js/utils.js', 'utf8');
 const productoCode = fs.readFileSync('./public/js/producto.js', 'utf8');
 const clientSandbox = {
-  window: {},
+  window: { matchMedia: () => ({ matches: false }), innerWidth: 1200 },
   document: {
+    readyState: 'loading',
     addEventListener: () => {},
     getElementById: () => ({ classList: { add: () => {}, remove: () => {} } })
-  }
+  },
+  navigator: { userAgent: 'node-test', maxTouchPoints: 0 },
+  sessionStorage: { getItem: () => '1', setItem: () => {} }
 };
 vm.createContext(clientSandbox);
 vm.runInContext(utilsCode, clientSandbox);
@@ -142,9 +146,10 @@ test('Validación Servidor - textoLimpio: Caso de error (excede longitud máxima
   assert.strictEqual(textoLimpio('Texto demasido largo', 5), null);
 });
 
-test('Inventario Real - badgeVencimiento: Caso normal (stock vigente OK)', () => {
+test('Inventario Real - badgeVencimiento: Caso normal (stock vigente, no vence)', () => {
   const item = { stock_vigente: 15, proximo_vencimiento: null };
-  assert.strictEqual(badgeVencimiento(item), '<span class="badge bg-success">OK</span>');
+  // Cuando no vence, la columna muestra "No vence" y no se agrega badge extra.
+  assert.strictEqual(badgeVencimiento(item), '');
 });
 
 test('Inventario Real - badgeVencimiento: Caso de error / sin stock vigente', () => {
