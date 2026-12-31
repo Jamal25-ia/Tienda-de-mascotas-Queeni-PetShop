@@ -54,6 +54,16 @@
 
     <div id="alerta" class="alert d-none rounded-3 shadow-sm" role="alert"></div>
 
+    <!-- Resumen de alertas de vencimiento -->
+    <div class="card card-pet mb-4">
+      <div class="card-body py-3 px-4" id="resumenAlertasVencimiento">
+        <div class="d-flex align-items-center gap-3 text-muted small">
+          <div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div>
+          <span>Cargando alertas de vencimiento...</span>
+        </div>
+      </div>
+    </div>
+
     <div class="row g-4 mb-4">
       <!-- Nuevo Producto -->
       <div class="col-md-6">
@@ -159,13 +169,18 @@
     <div class="card card-pet overflow-hidden">
       <div class="card-header card-header-pet d-flex justify-content-between align-items-center gap-3 flex-wrap">
         <div class="d-flex align-items-center gap-2">
-          <i class="bi bi-clipboard2-data text-primary"></i>
-          <span>Productos y Lotes</span>
+          <span class="badge rounded-3 p-2 bg-primary-subtle text-primary">
+            <i class="bi bi-clipboard2-data"></i>
+          </span>
+          <div>
+            <span class="fw-semibold">Productos y lotes</span>
+            <div class="small text-muted fw-normal">Listado general del inventario</div>
+          </div>
         </div>
-        <div class="d-flex align-items-center gap-2 ms-auto">
+        <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
           <div class="input-group input-group-sm" style="min-width: 260px;">
             <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-            <input type="text" class="form-control" id="buscadorProductos" placeholder="Buscar producto por nombre o código..." />
+            <input type="text" class="form-control" id="buscadorProductos" placeholder="Buscar por nombre o código..." />
           </div>
           <button class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="cargarInventario()">
             <i class="bi bi-arrow-clockwise me-1"></i> Refrescar
@@ -176,19 +191,22 @@
         <table class="table table-hover table-pet align-middle mb-0">
           <thead>
             <tr>
-              <th>Código</th>
+              <th class="ps-4">Código</th>
               <th>Producto</th>
               <th>Precio</th>
-              <th>Stock Vigente</th>
+              <th>Stock vigente</th>
               <th>Vencidos</th>
-              <th>Próx. Vence</th>
-              <th class="text-end">Acciones</th>
+              <th>Próx. vence</th>
+              <th class="text-end pe-4">Acciones</th>
             </tr>
           </thead>
           <tbody id="tbodyInventario">
             <tr><td colspan="7" class="text-center text-muted py-4">Cargando inventario...</td></tr>
           </tbody>
         </table>
+      </div>
+      <div class="card-footer bg-white border-0 border-top small text-muted px-4 py-2">
+        <i class="bi bi-info-circle me-1"></i> Usa “Lotes” para ver o ajustar el stock por vencimiento.
       </div>
     </div>
   </div>
@@ -237,6 +255,29 @@
             <button type="submit" class="btn btn-pet-primary btn-sm rounded-pill px-3">Guardar cambios</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ALERTAS DE VENCIMIENTO -->
+  <div class="modal fade" id="modalAlertasVencimiento" tabindex="-1" aria-labelledby="modalAlertasVencimientoLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title fw-bold mb-0" id="modalAlertasVencimientoLabel">
+              <i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>Alertas de vencimiento
+            </h5>
+            <small class="text-muted">Productos vencidos con stock y próximos a vencer</small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body p-4" id="modalAlertasBody">
+          <!-- Se llena por JS -->
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light border btn-sm rounded-pill px-3" data-bs-dismiss="modal">Cerrar</button>
+        </div>
       </div>
     </div>
   </div>

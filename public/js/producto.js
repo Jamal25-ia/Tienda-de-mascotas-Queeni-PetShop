@@ -3,17 +3,162 @@ let productoModalActualId = null;
 const getModalLotes = crearModalHelper('modalLotes');
 const getModalEditar = crearModalHelper('modalEditarProducto');
 
+const DIAS_POR_VENCER = 15;
+
+function diasHasta(fechaStr) {
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
+  const s = String(fechaStr).slice(0, 10);
+  const [y, m, d] = s.split('-').map(Number);
+  const vence = new Date(y, (m || 1) - 1, d || 1);
+  vence.setHours(0, 0, 0, 0);
+  return Math.round((vence - hoy) / (1000 * 60 * 60 * 24));
+}
+
 function badgeVencimiento(item) {
+  if (Number(item.stock_vigente) <= 0 && Number(item.stock_vencido) <= 0) {
+    return '<span class="badge bg-secondary">Sin stock</span>';
+  }
   if (Number(item.stock_vigente) <= 0) {
     return '<span class="badge bg-secondary">Sin stock vigente</span>';
   }
-  if (!item.proximo_vencimiento) return '<span class="badge bg-success">OK</span>';
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
-  const vence = new Date(item.proximo_vencimiento);
-  const dias = Math.ceil((vence - hoy) / (1000 * 60 * 60 * 24));
-  if (dias <= 15) return `<span class="badge bg-warning text-dark">Vence en ${dias}d</span>`;
+  if (!item.proximo_vencimiento) {
+    return ''; // la columna ya muestra "No vence"
+  }
+  const dias = diasHasta(item.proximo_vencimiento);
+  if (dias <= 0) return '<span class="badge bg-danger">Vencido</span>';
+  if (dias <= DIAS_POR_VENCER) return `<span class="badge bg-warning text-dark">Vence en ${dias}d</span>`;
   return '<span class="badge bg-success">Vigente</span>';
+}
+
+function obtenerAlertasVencimiento() {
+  const vencidos = [];
+  const porVencer = [];
+
+  for (const p of inventarioCache) {
+    const stockVencido = Number(p.stock_vencido || 0);
+    const stockVigente = Number(p.stock_vigente || 0);
+
+    if (stockVencido > 0) {
+      // buscar fecha de vencimiento más reciente entre lotes vencidos con cantidad
+      const lotesVencidos = (p.lotes || []).filter(l => l.vencido && Number(l.Cantidad) > 0 && l.FechaVencimiento);
+      const fechas = lotesVencidos.map(l => String(l.FechaVencimiento).slice(0, 10)).sort();
+      vencidos.push({
+        id: p.id,
+        nombre: p.Nombre,
+        cantidad: stockVencido,
+        fecha: fechas[0] || null,
+      });
+    }
+
+    if (stockVigente > 0 && p.proximo_vencimiento) {
+      const dias = diasHasta(p.proximo_vencimiento);
+      if (dias >= 0 && dias <= DIAS_POR_VENCER) {
+        porVencer.push({
+          id: p.id,
+          nombre: p.Nombre,
+          cantidad: stockVigente,
+          fecha: String(p.proximo_vencimiento).slice(0, 10),
+          dias,
+        });
+      }
+    }
+  }
+
+  porVencer.sort((a, b) => a.dias - b.dias || a.nombre.localeCompare(b.nombre));
+  vencidos.sort((a, b) => a.nombre.localeCompare(b.nombre));
+  return { vencidos, porVencer };
+}
+
+function renderResumenAlertas() {
+  const cont = document.getElementById('resumenAlertasVencimiento');
+  if (!cont) return;
+  const { vencidos, porVencer } = obtenerAlertasVencimiento();
+  const total = vencidos.length + porVencer.length;
+
+  const badgeVencidos = vencidos.length > 0
+    ? `<span class="badge bg-danger rounded-pill">${vencidos.length} con stock vencido</span>`
+    : `<span class="badge bg-light text-secondary border rounded-pill">0 vencidos</span>`;
+  const badgePorVencer = porVencer.length > 0
+    ? `<span class="badge bg-warning text-dark rounded-pill">${porVencer.length} por vencer (≤ ${DIAS_POR_VENCER} días)</span>`
+    : `<span class="badge bg-light text-secondary border rounded-pill">0 por vencer</span>`;
+
+  cont.innerHTML = `
+    <div class="d-flex align-items-start align-items-md-center justify-content-between gap-3 flex-wrap">
+      <div class="d-flex align-items-start gap-3">
+        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center ${total > 0 ? 'bg-warning-subtle text-warning-emphasis' : 'bg-success-subtle text-success-emphasis'}" style="width:42px;height:42px;">
+          <i class="bi ${total > 0 ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill'} fs-5"></i>
+        </div>
+        <div>
+          <div class="fw-semibold text-dark">Alertas de vencimiento</div>
+          <div class="small text-muted">Productos con lotes vencidos con stock o próximos a vencer.</div>
+          <div class="d-flex gap-2 flex-wrap mt-2">
+            ${badgeVencidos}
+            ${badgePorVencer}
+          </div>
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm ${total > 0 ? 'btn-outline-danger' : 'btn-outline-secondary'} rounded-pill px-3" onclick="abrirModalAlertasVencimiento()">
+        <i class="bi bi-eye me-1"></i> Ver detalle
+      </button>
+    </div>
+  `;
+}
+
+function abrirModalAlertasVencimiento() {
+  const { vencidos, porVencer } = obtenerAlertasVencimiento();
+  const body = document.getElementById('modalAlertasBody');
+  if (!body) return;
+
+  const renderLista = (items, tipo) => {
+    if (!items.length) {
+      return `<div class="text-muted small py-2">Ninguno.</div>`;
+    }
+    return `
+      <div class="list-group list-group-flush">
+        ${items.map((it) => {
+          const fecha = it.fecha ? escapeHtml(it.fecha) : '—';
+          const meta = tipo === 'vencido'
+            ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Venció: ${fecha}</span>`
+            : `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Vence: ${fecha} (${it.dias}d)</span>`;
+          return `
+            <div class="list-group-item px-0 d-flex justify-content-between align-items-start gap-2">
+              <div>
+                <div class="fw-semibold text-dark">#${Number(it.id)} · ${escapeHtml(it.nombre)}</div>
+                <div class="small text-muted mt-1">Stock: <strong>${escapeHtml(String(it.cantidad))}</strong></div>
+              </div>
+              <div class="text-end">${meta}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  };
+
+  body.innerHTML = `
+    <div class="mb-3">
+      <div class="d-flex align-items-center gap-2 mb-2">
+        <span class="badge bg-danger rounded-pill">${vencidos.length}</span>
+        <h6 class="mb-0 fw-bold">Vencidos con stock</h6>
+      </div>
+      <div class="small text-muted mb-2">Lotes cuya fecha ya pasó pero aún tienen unidades.</div>
+      ${renderLista(vencidos, 'vencido')}
+    </div>
+    <hr class="my-3" />
+    <div>
+      <div class="d-flex align-items-center gap-2 mb-2">
+        <span class="badge bg-warning text-dark rounded-pill">${porVencer.length}</span>
+        <h6 class="mb-0 fw-bold">Por vencer pronto (≤ ${DIAS_POR_VENCER} días)</h6>
+      </div>
+      <div class="small text-muted mb-2">Productos con stock vigente cuyo próximo vencimiento está cerca.</div>
+      ${renderLista(porVencer, 'por-vencer')}
+    </div>
+  `;
+
+  const modalEl = document.getElementById('modalAlertasVencimiento');
+  if (modalEl && window.bootstrap?.Modal) {
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
 }
 
 
@@ -217,7 +362,7 @@ function renderTablaProductos(filtro = '') {
     .map((p) => {
       const prox = p.proximo_vencimiento
         ? escapeHtml(String(p.proximo_vencimiento).slice(0, 10))
-        : '—';
+        : '<span class="text-muted">No vence</span>';
       const vencidos = Number(p.stock_vencido);
       const id = Number(p.id);
 
@@ -272,6 +417,7 @@ async function cargarInventario() {
 
   const buscadorTabla = document.getElementById('buscadorProductos');
   renderTablaProductos(buscadorTabla ? buscadorTabla.value : '');
+  renderResumenAlertas();
 }
 
 async function guardarStockLote(loteId) {
