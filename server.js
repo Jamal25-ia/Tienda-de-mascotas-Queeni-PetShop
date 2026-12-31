@@ -10,17 +10,22 @@ const { Pool } = require('pg');
 const app = express();
 
 // Solo confiar en X-Forwarded-For si se configura explícitamente un proxy de confianza.
-// TRUST_PROXY acepta un número de saltos (ej. 1) o una IP/CIDR (o lista separada por comas).
+// TRUST_PROXY acepta: "true"/"1" (un salto), un número de saltos, o una IP/CIDR (lista por comas).
 // Sin esta variable, Express ignora X-Forwarded-For y req.ip es la IP real de la conexión.
 const trustProxy = String(process.env.TRUST_PROXY || '').trim();
-if (trustProxy && trustProxy.toLowerCase() !== 'true') {
-  const saltos = Number(trustProxy);
-  app.set(
-    'trust proxy',
-    Number.isInteger(saltos) && saltos >= 0
-      ? saltos
-      : trustProxy.split(',').map((s) => s.trim()).filter(Boolean)
-  );
+if (trustProxy) {
+  const lower = trustProxy.toLowerCase();
+  if (lower === 'true') {
+    app.set('trust proxy', 1);
+  } else {
+    const saltos = Number(trustProxy);
+    app.set(
+      'trust proxy',
+      Number.isInteger(saltos) && saltos >= 0
+        ? saltos
+        : trustProxy.split(',').map((s) => s.trim()).filter(Boolean)
+    );
+  }
 }
 
 const PORT = process.env.PORT || 3000;
@@ -131,6 +136,14 @@ function limpiarIntentosLogin(ip) {
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
+const cookieSecureEnv = String(process.env.COOKIE_SECURE || '').trim().toLowerCase();
+const cookieSecure =
+  cookieSecureEnv === 'true' || cookieSecureEnv === '1'
+    ? true
+    : cookieSecureEnv === 'false' || cookieSecureEnv === '0'
+      ? false
+      : process.env.NODE_ENV === 'production';
+
 app.use(
   session({
     secret: process.env.SESSION_SECRET,
@@ -139,7 +152,9 @@ app.use(
     cookie: {
       httpOnly: true,
       sameSite: 'lax',
-      secure: true, // activar solo cuando uses HTTPS
+      // Por defecto: false en local, true si NODE_ENV=production.
+      // Para forzarlo, define COOKIE_SECURE=true (HTTPS) o COOKIE_SECURE=false (HTTP local).
+      secure: cookieSecure,
     },
   })
 );
