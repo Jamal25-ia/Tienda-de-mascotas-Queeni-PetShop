@@ -139,7 +139,7 @@ app.use(
     cookie: {
       httpOnly: true,
       sameSite: 'lax',
-      // secure: true, // activar solo cuando uses HTTPS
+      secure: true, // activar solo cuando uses HTTPS
     },
   })
 );
