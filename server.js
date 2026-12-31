@@ -5,9 +5,13 @@ const session = require('express-session');
 const bcrypt = require('bcrypt');
 const fs = require('fs');
 const path = require('path');
+const helmet = require('helmet');
 const { Pool } = require('pg');
 
 const app = express();
+const isProduction = process.env.NODE_ENV === 'production';
+
+app.disable('x-powered-by');
 
 // Solo confiar en X-Forwarded-For si se configura explícitamente un proxy de confianza.
 // TRUST_PROXY acepta: "true"/"1" (un salto), un número de saltos, o una IP/CIDR (lista por comas).
@@ -26,6 +30,12 @@ if (trustProxy) {
         : trustProxy.split(',').map((s) => s.trim()).filter(Boolean)
     );
   }
+}
+
+// Endurecimiento de cabeceras en producción (demo/host). CSP desactivado para no romper
+// los CDNs (Bootstrap/Google Fonts) y scripts inline actuales.
+if (isProduction) {
+  app.use(helmet({ contentSecurityPolicy: false }));
 }
 
 const PORT = process.env.PORT || 3000;
