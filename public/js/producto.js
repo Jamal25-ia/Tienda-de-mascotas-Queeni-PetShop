@@ -105,6 +105,37 @@ function renderResumenAlertas() {
   `;
 }
 
+function irAProducto(productoId) {
+  const id = Number(productoId);
+
+  // Cerrar el modal de alertas
+  const modalEl = document.getElementById('modalAlertasVencimiento');
+  const modal = modalEl && window.bootstrap?.Modal ? bootstrap.Modal.getInstance(modalEl) : null;
+  if (modal) modal.hide();
+
+  // Limpiar filtro para asegurar que la fila exista en la tabla
+  const buscador = document.getElementById('buscadorProductos');
+  if (buscador && buscador.value.trim() !== '') {
+    buscador.value = '';
+    renderTablaProductos('');
+  }
+
+  const ir = () => {
+    const row = document.getElementById(`producto-row-${id}`);
+    if (!row) return;
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.classList.add('table-warning');
+    setTimeout(() => row.classList.remove('table-warning'), 1800);
+  };
+
+  // Esperar a que el modal termine de cerrarse para hacer scroll suave
+  if (modalEl) {
+    modalEl.addEventListener('hidden.bs.modal', ir, { once: true });
+  } else {
+    ir();
+  }
+}
+
 function abrirModalAlertasVencimiento() {
   const { vencidos, porVencer } = obtenerAlertasVencimiento();
   const body = document.getElementById('modalAlertasBody');
@@ -122,12 +153,17 @@ function abrirModalAlertasVencimiento() {
             ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Venció: ${fecha}</span>`
             : `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Vence: ${fecha} (${it.dias}d)</span>`;
           return `
-            <div class="list-group-item px-0 d-flex justify-content-between align-items-start gap-2">
-              <div>
+            <div class="list-group-item px-0 d-flex justify-content-between align-items-start gap-3">
+              <div class="me-auto">
                 <div class="fw-semibold text-dark">#${Number(it.id)} · ${escapeHtml(it.nombre)}</div>
                 <div class="small text-muted mt-1">Stock: <strong>${escapeHtml(String(it.cantidad))}</strong></div>
               </div>
-              <div class="text-end">${meta}</div>
+              <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+                ${meta}
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="irAProducto(${Number(it.id)})">
+                  <i class="bi bi-arrow-down-right-circle me-1"></i>Ir al producto
+                </button>
+              </div>
             </div>
           `;
         }).join('')}
@@ -367,14 +403,14 @@ function renderTablaProductos(filtro = '') {
       const id = Number(p.id);
 
       return `
-        <tr>
-          <td class="fw-semibold">#${id}</td>
+        <tr id="producto-row-${id}">
+          <td class="fw-semibold ps-4">#${id}</td>
           <td>${escapeHtml(p.Nombre)}</td>
           <td>${formatoDinero(p.Precio_Individual)}</td>
           <td class="fw-bold text-primary">${escapeHtml(String(p.stock_vigente))}</td>
-          <td>${vencidos > 0 ? `<span class="badge bg-danger">${vencidos}</span>` : '0'}</td>
+          <td>${vencidos > 0 ? `<span class="badge bg-danger">${vencidos}</span>` : '<span class="text-muted">0</span>'}</td>
           <td>${prox} ${badgeVencimiento(p)}</td>
-          <td class="text-end">
+          <td class="text-end pe-4">
             <button
               class="btn btn-sm btn-outline-primary me-1"
               type="button"
