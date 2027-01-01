@@ -177,15 +177,49 @@ app.use((req, res, next) => {
   const origin = req.get('origin');
   if (!origin) return next(); // permite clientes no-navegador (curl, etc.)
 
+  // Algunos navegadores/contextos envían Origin: "null" en formularios same-origin.
+  if (origin === 'null') {
+    const secFetchSite = (req.get('sec-fetch-site') || '').toLowerCase();
+    if (secFetchSite === 'same-origin') return next();
+  }
+
   let originHost = '';
   try {
-    originHost = new URL(origin).host;
+    originHost = origin === 'null' ? new URL(req.get('referer') || '').host : new URL(origin).host;
   } catch {
     originHost = '';
   }
 
   const hostPermitido = req.get('host');
-  if (!originHost || originHost !== hostPermitido) {
+  const hostname = req.hostname; // respeta trust proxy (X-Forwarded-Host)
+  const forwardedHost = req.get('x-forwarded-host') || '';
+  const hostForwarded = forwardedHost.split(',')[0].trim();
+
+  const publicUrl = String(process.env.PUBLIC_URL || process.env.APP_URL || '').trim();
+  let publicHost = '';
+  if (publicUrl) {
+    try {
+      publicHost = new URL(publicUrl).host;
+    } catch {
+      publicHost = publicUrl.replace(/^https?:\/\//i, '').split('/')[0].trim();
+    }
+  }
+
+  const hostOk =
+    !!originHost &&
+    [hostPermitido, hostname, hostForwarded, publicHost].filter(Boolean).some((h) => h === originHost);
+
+  if (!hostOk) {
+    console.warn('[CSRF] Bloqueado por origen', {
+      origin,
+      originHost,
+      host: hostPermitido,
+      hostname,
+      xForwardedHost: forwardedHost,
+      publicHost,
+      secFetchSite: req.get('sec-fetch-site'),
+      url: req.originalUrl,
+    });
     if ((req.originalUrl || '').startsWith('/api/')) {
       return res.status(403).json({ error: 'Solicitud bloqueada por validación de origen.' });
     }
