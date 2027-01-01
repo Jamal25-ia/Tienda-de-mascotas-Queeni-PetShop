@@ -81,6 +81,8 @@ function formatearFechaHora(date = new Date()) {
 
 function registrarLog(ip, mensaje) {
   const linea = `[${formatearFechaHora()}] [IP: ${ip}] ${mensaje}\n`;
+  // También a stdout para que Render Logs lo capture (el filesystem de Render es efímero).
+  console.log(linea.trimEnd());
   try {
     fs.appendFileSync(LOG_PATH, linea, 'utf8');
   } catch (err) {
