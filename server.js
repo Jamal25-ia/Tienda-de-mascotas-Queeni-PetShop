@@ -864,18 +864,27 @@ app.get('/api/sesion', exigirLogin, (req, res) => {
 // Buscar productos para caja (por código exacto o nombre). Incluye estado de stock/vencimiento.
 app.get('/api/caja/productos', exigirLogin, async (req, res) => {
   const q = String(req.query.buscar || '').trim();
-  if (!q) return res.json([]);
+  const verTodos = String(req.query.todos || '') === '1';
+  if (!q && !verTodos) return res.json([]);
 
   const esNumero = /^\d+$/.test(q);
   try {
     const params = [];
     let where = '';
-    if (esNumero) {
-      params.push(Number(q), `%${q}%`);
-      where = 'WHERE i.id = $1 OR i."Nombre" ILIKE $2';
-    } else {
-      params.push(`%${q}%`);
-      where = 'WHERE i."Nombre" ILIKE $1';
+    let orderBy = verTodos ? 'ORDER BY i.id ASC' : 'ORDER BY i."Nombre" ASC';
+    let limit = verTodos ? 200 : 20;
+
+    if (q) {
+      if (esNumero) {
+        params.push(Number(q), `%${q}%`);
+        where = 'WHERE i.id = $1 OR i."Nombre" ILIKE $2';
+        orderBy = `ORDER BY
+          CASE WHEN $1::text ~ '^\\d+$' AND i.id::text = $1::text THEN 0 ELSE 1 END,
+          i."Nombre" ASC`;
+      } else {
+        params.push(`%${q}%`);
+        where = 'WHERE i."Nombre" ILIKE $1';
+      }
     }
 
     const result = await pool.query(`
@@ -901,10 +910,8 @@ app.get('/api/caja/productos', exigirLogin, async (req, res) => {
       LEFT JOIN public."Lote" l ON l."Producto" = i.id
       ${where}
       GROUP BY i.id, i."Nombre", i."Precio_Individual"
-      ORDER BY
-        CASE WHEN $1::text ~ '^\d+$' AND i.id::text = $1::text THEN 0 ELSE 1 END,
-        i."Nombre" ASC
-      LIMIT 20
+      ${orderBy}
+      LIMIT ${limit}
     `, params);
 
     // Normalizar tipos numéricos

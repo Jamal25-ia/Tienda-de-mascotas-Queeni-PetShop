@@ -18,17 +18,30 @@ function actualizarFechaCaja() {
 function limpiarBusqueda() {
   document.getElementById('inputBusquedaProducto').value = '';
   ocultarResultadosBusqueda();
+  setEstadoListaProductos('Mostrando resultados de búsqueda.');
   document.getElementById('inputBusquedaProducto').focus();
 }
 
 function ocultarResultadosBusqueda() {
   document.getElementById('resultadosBusqueda').classList.add('d-none');
   document.getElementById('listaResultadosBusqueda').innerHTML = '';
+  document.getElementById('conteoResultadosBusqueda').textContent = '';
 }
 
-function mostrarResultadosBusqueda(productos) {
+function setEstadoListaProductos(texto) {
+  const el = document.getElementById('estadoListaProductos');
+  if (el) el.textContent = texto;
+}
+
+function mostrarResultadosBusqueda(productos, opciones = {}) {
   const cont = document.getElementById('resultadosBusqueda');
   const lista = document.getElementById('listaResultadosBusqueda');
+  const titulo = document.getElementById('tituloResultadosBusqueda');
+  const conteo = document.getElementById('conteoResultadosBusqueda');
+  const tituloTexto = opciones.titulo || 'Resultados';
+  if (titulo) titulo.textContent = tituloTexto;
+  if (conteo) conteo.textContent = `${productos.length} producto${productos.length === 1 ? '' : 's'}`;
+
   if (!productos.length) {
     lista.innerHTML = `<div class="list-group-item text-muted">No se encontraron productos.</div>`;
     cont.classList.remove('d-none');
@@ -65,6 +78,7 @@ async function buscarProductos() {
   const q = document.getElementById('inputBusquedaProducto').value.trim();
   if (!q) {
     ocultarResultadosBusqueda();
+    setEstadoListaProductos('Mostrando resultados de búsqueda.');
     return [];
   }
   const res = await fetchConPata(`/api/caja/productos?buscar=${encodeURIComponent(q)}`);
@@ -74,7 +88,20 @@ async function buscarProductos() {
     return [];
   }
 
-  mostrarResultadosBusqueda(data);
+  mostrarResultadosBusqueda(data, { titulo: 'Resultados de búsqueda' });
+  setEstadoListaProductos(`Resultados para "${q}".`);
+  return data;
+}
+
+async function verTodosProductos() {
+  const res = await fetchConPata('/api/caja/productos?todos=1');
+  const data = await res.json();
+  if (!res.ok) {
+    alerta(data.error || 'Error al cargar productos', 'danger');
+    return [];
+  }
+  mostrarResultadosBusqueda(data, { titulo: 'Todos los productos' });
+  setEstadoListaProductos('Mostrando todos los productos disponibles.');
   return data;
 }
 
@@ -108,8 +135,16 @@ function intentarAgregarProducto(producto) {
   }
 
   renderCarrito();
-  document.getElementById('inputBusquedaProducto').value = '';
-  document.getElementById('inputBusquedaProducto').focus();
+  const input = document.getElementById('inputBusquedaProducto');
+  const teniaBusqueda = input.value.trim().length > 0;
+  input.value = '';
+  // Si el usuario estaba buscando por texto, limpiamos resultados para volver a empezar.
+  // Si estaba viendo "Todos los productos", dejamos la lista abierta para agregar varios.
+  if (teniaBusqueda) {
+    ocultarResultadosBusqueda();
+    setEstadoListaProductos('Mostrando resultados de búsqueda.');
+  }
+  input.focus();
 }
 
 async function agregarProductoAlCarrito(productoId) {
@@ -529,8 +564,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // Búsqueda / escáner
   const inputBusqueda = document.getElementById('inputBusquedaProducto');
   const btnLimpiar = document.getElementById('btnLimpiarBusqueda');
+  const btnVerTodos = document.getElementById('btnVerTodosProductos');
 
   btnLimpiar.addEventListener('click', limpiarBusqueda);
+  if (btnVerTodos) btnVerTodos.addEventListener('click', verTodosProductos);
 
   inputBusqueda.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -539,6 +576,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (e.key === 'Escape') {
       ocultarResultadosBusqueda();
+      setEstadoListaProductos('Mostrando resultados de búsqueda.');
     }
   });
 
